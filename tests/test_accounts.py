@@ -25,6 +25,12 @@ class ProviderFixture:
         self.fail_writes = False
         self.conflict_once = False
         self.confirmation_required = False
+        self.fail_reads = False
+        self.fail_refresh = False
+        self.fail_delete = False
+        self.refreshes = 0
+        self.password_signins = 0
+        self.deletions = 0
 
     @staticmethod
     def user(email, user_id):
@@ -34,7 +40,7 @@ class ProviderFixture:
 
     def session(self, email):
         user_id = self.users[email][0]
-        claims = dict(sub=user_id, exp=int(time.time()) + 3600, aud='authenticated', role='authenticated')
+        claims = dict(sub=user_id, exp=int(time.time()) + 3600, auth_time=int(time.time()), aud='authenticated', role='authenticated')
         def part(value):
             return base64.urlsafe_b64encode(json.dumps(value).encode()).decode().rstrip('=')
         token = part({'alg': 'HS256', 'typ': 'JWT'}) + '.' + part(claims) + '.test-signature'
@@ -55,6 +61,15 @@ class ProviderFixture:
         if request.method == 'OPTIONS':
             respond({}, 200)
         elif url.path.endswith('/token'):
+            if parse_qs(url.query).get('grant_type') == ['refresh_token']:
+                self.refreshes += 1
+                if self.fail_refresh:
+                    route.abort(); return
+                email = next((email for email, data in self.users.items()
+                              if body.get('refresh_token') == 'test-refresh-' + data[0]), None)
+                respond(self.session(email) if email else {'error_code': 'refresh_token_not_found'}, 200 if email else 400)
+                return
+            self.password_signins += 1
             if body.get('email') in self.users and self.users[body['email']][1] == body.get('password'):
                 respond(self.session(body['email']))
             else:
@@ -79,6 +94,18 @@ class ProviderFixture:
                 respond(self.user(email, user_id))
             else:
                 respond(self.user(email, user_id))
+        elif url.path.endswith('/rpc/qrandurid_delete_account'):
+            token = request.headers.get('authorization', '').removeprefix('Bearer ')
+            user_id = self.tokens.get(token)
+            if self.fail_delete:
+                respond({'message': 'delete_failed'}, 500); return
+            if not user_id:
+                respond({'message': 'authentication_required'}, 401); return
+            self.deletions += 1
+            self.rows.pop(user_id, None)
+            self.users = {email: data for email, data in self.users.items() if data[0] != user_id}
+            self.tokens = {token: owner for token, owner in self.tokens.items() if owner != user_id}
+            respond({'deleted': True})
         elif url.path.endswith('/qrandurid_progress'):
             token = request.headers.get('authorization', '').removeprefix('Bearer ')
             user_id = self.tokens.get(token)
@@ -88,6 +115,8 @@ class ProviderFixture:
                 respond({'code': '42501'}, 403)
                 return
             if request.method == 'GET':
+                if self.fail_reads:
+                    respond({'message': 'offline'}, 503); return
                 respond([self.rows[user_id]] if user_id in self.rows else [])
                 return
             if self.fail_writes:
@@ -106,7 +135,12 @@ class ProviderFixture:
                 if int(query['version'][0].removeprefix('eq.')) != self.rows[user_id]['version']:
                     respond(None)
                     return
-            self.rows[user_id] = copy.deepcopy({key: body[key] for key in ('progress', 'version')})
+            incoming = copy.deepcopy(body['progress'])
+            if user_id in self.rows:
+                incoming = copy.deepcopy(self.rows[user_id]['progress'])
+                for key in ('username', 'equippedSkin', 'equippedFrame', 'equippedSong', 'musicMuted'):
+                    if key in body['progress']: incoming[key] = copy.deepcopy(body['progress'][key])
+            self.rows[user_id] = dict(progress=incoming, version=body['version'])
             value = self.rows[user_id]
             respond(value if 'vnd.pgrst.object' in request.headers.get('accept', '') else [value])
         else:
@@ -147,6 +181,13 @@ class AccountsTests(unittest.TestCase):
         page.wait_for_selector('#accountForm')
         return context, page
 
+    def seed_progress(self, email='one@example.test', **values):
+        user_id = self.provider.users[email][0]
+        progress = copy.deepcopy(self.provider.rows[user_id]['progress'])
+        progress.update(values)
+        self.provider.rows[user_id]['progress'] = progress
+        self.provider.rows[user_id]['version'] += 1
+
     def login(self, page, email='one@example.test', password='test-password-123'):
         page.locator('[name=email]').fill(email)
         page.locator('[name=password]').fill(password)
@@ -158,8 +199,10 @@ class AccountsTests(unittest.TestCase):
         page = self.page
         page.evaluate("state.username='Külaline';state.totalXp=9999;save()")
         self.login(page)
-        self.assertEqual(page.evaluate('state.totalXp'), 860)  # Guest is not silently imported.
-        page.evaluate("state.username='Kontomängija';scanPlace('rotermann');closeSheet();equipFrame('f2')")
+        self.assertEqual(page.evaluate('state.totalXp'), page.evaluate('defaults.totalXp'))  # Guest is not silently imported.
+        self.seed_progress(scanned=['rotermann'])
+        page.evaluate("Accounts.sync()")
+        page.evaluate("state.username='Kontomängija';save();equipFrame('f2')")
         page.locator('#accountPanel button').first.click()
         page.wait_for_function("Accounts.status==='Pilve salvestatud ✓' && !Accounts.syncing")
         _, second = self.device()
@@ -167,9 +210,9 @@ class AccountsTests(unittest.TestCase):
         self.assertEqual(second.evaluate('state.username'), 'Kontomängija')
         self.assertTrue(second.evaluate("state.scanned.includes('rotermann')"))
         self.assertEqual(second.evaluate('state.equippedFrame'), 'f2')
-        page.locator('#accountPanel button').last.click()
+        page.locator('#logoutAccountBtn').click()
         page.wait_for_selector('#accountForm')
-        self.assertEqual(page.evaluate('[state.username,state.totalXp]'), ['Külaline', 9999])
+        self.assertEqual(page.evaluate('[state.username,state.totalXp]'), ['Külaline', page.evaluate('defaults.totalXp')])
         self.login(page, 'two@example.test', 'test-password-456')
         self.assertFalse(page.evaluate("state.scanned.includes('rotermann')"))
         self.assertNotEqual(page.evaluate('state.username'), 'Kontomängija')
@@ -223,28 +266,26 @@ class AccountsTests(unittest.TestCase):
                 self.assertIsNone(page.evaluate('Accounts.user'))
                 self.context.unroute('https://project.test/auth/v1/signup*')
 
-    def test_explicit_guest_import_and_retry_after_write_failure(self):
+    def test_guest_import_is_unavailable_and_failed_preference_save_can_retry(self):
         page = self.page
-        page.evaluate("scanPlace('solaris');closeSheet()")
         self.login(page)
-        self.assertFalse(page.evaluate("state.scanned.includes('solaris')"))
+        self.assertEqual(page.locator('#importGuestBtn').count(), 0)
+        self.assertTrue(page.evaluate('typeof Accounts.importGuest === "undefined"'))
         self.provider.fail_writes = True
-        page.once('dialog', lambda dialog: dialog.accept())
-        page.locator('#importGuestBtn').click()
+        page.evaluate("state.username='Võrguta mängija';save();Accounts.sync()")
         page.wait_for_function("Accounts.status.includes('ebaõnnestus')")
-        self.assertTrue(page.evaluate("state.scanned.includes('solaris')"))
         self.assertTrue(page.evaluate("Accounts.read(Accounts.storageKey()+':pending')"))
         self.provider.fail_writes = False
         page.locator('#retrySync').click()
         page.wait_for_function("Accounts.status==='Pilve salvestatud ✓'")
-        self.assertIn('solaris', self.provider.rows[self.provider.users['one@example.test'][0]]['progress']['scanned'])
+        self.assertEqual(self.provider.rows[self.provider.users['one@example.test'][0]]['progress']['username'], 'Võrguta mängija')
 
     def test_version_conflict_retries_without_losing_either_collection(self):
         self.login(self.page)
         self.provider.conflict_once = True
         self.page.evaluate("state.skins.push('s10');save();Accounts.sync()")
         self.page.wait_for_function("Accounts.status==='Pilve salvestatud ✓'&&!Accounts.syncing")
-        self.assertTrue(self.page.evaluate("state.skins.includes('s9')&&state.skins.includes('s10')"))
+        self.assertTrue(self.page.evaluate("state.skins.includes('s9')&&!state.skins.includes('s10')"))
         self.assertGreaterEqual(self.provider.rows[self.provider.users['one@example.test'][0]]['version'], 3)
 
     def test_password_reset_and_pending_offline_progress(self):
@@ -270,14 +311,13 @@ class AccountsTests(unittest.TestCase):
         page.wait_for_function("Accounts.status==='Pilve salvestatud ✓'&&!Accounts.syncing")
         self.assertEqual(self.provider.rows[self.provider.users['one@example.test'][0]]['progress']['username'], 'Võrguta')
 
-    def test_delayed_guest_location_cannot_credit_a_new_account(self):
+    def test_guest_cannot_request_a_location_reward(self):
         page = self.page
-        page.evaluate("navigator.geolocation.getCurrentPosition=success=>window.pendingGuestLocation=success;checkLocation()")
+        page.evaluate("navigator.geolocation.getCurrentPosition=()=>window.locationRequested=true;checkLocation()")
+        self.assertFalse(page.evaluate('!!window.locationRequested'))
         self.login(page)
-        before = page.evaluate('state.totalXp')
-        page.evaluate('pendingGuestLocation({coords:{latitude:59.4370,longitude:24.7453}})')
-        self.assertEqual(page.evaluate('state.totalXp'), before)
-        self.assertFalse(page.evaluate("state.claimed.includes('oldtown')"))
+        self.assertEqual(page.evaluate('state.totalXp'), page.evaluate('defaults.totalXp'))
+        self.assertEqual(page.evaluate('state.claimed.length'), 0)
 
     def test_recovery_link_sets_a_new_password_through_the_sdk(self):
         session = self.provider.session('one@example.test')
@@ -291,19 +331,23 @@ class AccountsTests(unittest.TestCase):
         self.assertEqual(self.provider.users['one@example.test'][1], 'replacement-password-789')
         self.assertNotIn('replacement-password-789', page.evaluate('JSON.stringify({...localStorage})'))
 
-    def test_duplicate_card_bonus_is_saved_to_the_account(self):
+    def test_server_owned_locations_are_restored_without_duplicate_sync_rewards(self):
         self.login(self.page)
-        before = self.page.evaluate('state.totalXp')
-        self.page.evaluate("scanPlace('oldtown');closeSheet();Accounts.sync()")
-        self.page.wait_for_function("Accounts.status==='Pilve salvestatud ✓'&&!Accounts.syncing")
+        self.seed_progress(scanned=['oldtown'], totalXp=200)
+        self.page.evaluate('Accounts.sync()')
+        self.page.evaluate('Accounts.sync()')
         saved = self.provider.rows[self.provider.users['one@example.test'][0]]['progress']
-        self.assertEqual(saved['totalXp'], before+200)
+        self.assertEqual(saved['totalXp'], 200)
+        self.assertEqual(self.page.evaluate('state.totalXp'), 200)
         self.assertEqual(saved['scanned'], ['oldtown'])
         self.assertEqual(saved['claimed'], [])
 
     def test_earned_new_cosmetics_sync_to_a_second_device(self):
         self.login(self.page)
-        self.page.evaluate("state.claimed=['oldtown','viru','telliskivi'];state.scanned=[...state.claimed];save();equipSkin('s25');equipFrame('f13');Accounts.sync()")
+        self.seed_progress(claimed=['oldtown','viru','telliskivi'], scanned=['oldtown','viru','telliskivi'],
+                           skins=self.page.evaluate('defaults.skins')+['s25'], frames=self.page.evaluate('defaults.frames')+['f13','f14'])
+        self.page.evaluate("Accounts.sync()")
+        self.page.evaluate("equipSkin('s25');equipFrame('f13');Accounts.sync()")
         self.page.wait_for_function("Accounts.status==='Pilve salvestatud ✓'&&!Accounts.syncing")
         _, second = self.device()
         self.login(second)
@@ -323,9 +367,114 @@ class AccountsTests(unittest.TestCase):
           a.scanned.push('solaris');a.claimed.push('solaris');a.totalXp+=places.solaris.xp;
           b.scanned.push('rotermann');b.claimed.push('rotermann');b.totalXp+=places.rotermann.xp;
           return mergeProgress(a,b)}""")
-        self.assertEqual(result['totalXp'], 860 + 150 + 200)
-        self.assertCountEqual(result['claimed'], ['solaris', 'rotermann'])
+        self.assertEqual(result['totalXp'], page.evaluate('defaults.totalXp') + 150)
+        self.assertEqual(result['claimed'], ['solaris'])
+        self.assertNotIn('rotermann', result['scanned'])
         self.assertEqual(page.evaluate('(value)=>mergeProgress(value,value).totalXp', result), result['totalXp'])
+
+    def test_login_persists_on_reload_and_new_tab_without_password_entry(self):
+        page = self.page
+        self.login(page)
+        user_id = self.provider.users['one@example.test'][0]
+        page.evaluate("state.username='Püsiv mängija';save();Accounts.sync()")
+        page.wait_for_function('!Accounts.syncing && !Accounts.read(Accounts.storageKey()+":pending")')
+        self.assertEqual(self.provider.password_signins, 1)
+        page.reload(wait_until='networkidle')
+        page.wait_for_function('!!Accounts.user && !Accounts.initializing && !Accounts.loading')
+        self.assertEqual(page.evaluate('Accounts.user.id'), user_id)
+        self.assertEqual(page.evaluate('state.username'), 'Püsiv mängija')
+        page.locator('.nav button').nth(5).click()
+        self.assertEqual(page.locator('#accountForm').count(), 0)
+        second_tab = self.context.new_page()
+        second_tab.goto(self.url, wait_until='networkidle')
+        second_tab.wait_for_function('!!Accounts.user && !Accounts.initializing && !Accounts.loading')
+        self.assertEqual(second_tab.evaluate('Accounts.user.id'), user_id)
+        self.assertEqual(self.provider.password_signins, 1)
+
+    def test_expired_session_refreshes_on_reload_without_signing_in_again(self):
+        page = self.page
+        self.login(page)
+        page.evaluate("() => {const s=JSON.parse(localStorage.getItem('qrandurid-auth-session'));s.expires_at=Math.floor(Date.now()/1000)-120;localStorage.setItem('qrandurid-auth-session',JSON.stringify(s))}")
+        page.reload(wait_until='networkidle')
+        page.wait_for_function('!!Accounts.user && !Accounts.initializing && !Accounts.loading')
+        self.assertGreaterEqual(self.provider.refreshes, 1)
+        self.assertEqual(self.provider.password_signins, 1)
+        self.assertEqual(page.evaluate('Accounts.user.id'), self.provider.users['one@example.test'][0])
+        self.assertTrue(page.evaluate("JSON.parse(localStorage.getItem('qrandurid-auth-session')).expires_at>Date.now()/1000"))
+
+    def test_temporary_refresh_failure_preserves_session_for_retry(self):
+        page = self.page
+        self.login(page)
+        self.provider.fail_refresh = True
+        page.evaluate("() => {const s=JSON.parse(localStorage.getItem('qrandurid-auth-session'));s.expires_at=Math.floor(Date.now()/1000)-120;localStorage.setItem('qrandurid-auth-session',JSON.stringify(s))}")
+        page.reload(wait_until='load')
+        page.wait_for_function('!Accounts.initializing && Accounts.sessionError', timeout=45000)
+        self.assertTrue(page.evaluate("!!JSON.parse(localStorage.getItem('qrandurid-auth-session')).refresh_token"))
+        self.assertEqual(page.locator('#accountForm').count(), 0)
+        self.assertEqual(self.provider.password_signins, 1)
+        page.locator('.nav button').nth(1).click()
+        self.assertEqual(page.locator('#leaderCreateAccount').count(), 0)
+        self.assertTrue(page.get_by_role('button', name='TAASTA ÜHENDUS').is_visible())
+        self.provider.fail_refresh = False
+        page.get_by_role('button', name='TAASTA ÜHENDUS').click()
+        page.wait_for_function('!!Accounts.user && !Accounts.initializing && !Accounts.loading')
+        self.assertEqual(self.provider.password_signins, 1)
+        self.assertFalse(page.evaluate('Accounts.sessionError'))
+
+    def test_cloud_outage_does_not_discard_stored_login_or_account_cache(self):
+        page = self.page
+        self.login(page)
+        page.evaluate("state.username='Salvestatud nimi';save();Accounts.sync()")
+        page.wait_for_function('!Accounts.syncing && !Accounts.read(Accounts.storageKey()+":pending")')
+        self.provider.fail_reads = True
+        page.reload(wait_until='networkidle')
+        page.wait_for_function('!!Accounts.user && !Accounts.initializing && !Accounts.loading')
+        self.assertEqual(page.evaluate('state.username'), 'Salvestatud nimi')
+        self.assertIn('ebaõnnestus', page.locator('#saveStatus').inner_text())
+        self.assertTrue(page.evaluate("!!localStorage.getItem('qrandurid-auth-session')"))
+        self.assertEqual(self.provider.password_signins, 1)
+
+    def test_cancel_account_deletion_keeps_account_and_never_calls_rpc(self):
+        self.login(self.page)
+        self.page.once('dialog', lambda dialog: dialog.dismiss())
+        self.page.locator('#deleteAccountBtn').click()
+        self.assertEqual(self.provider.deletions, 0)
+        self.assertIsNotNone(self.page.evaluate('Accounts.user'))
+        self.assertIn('one@example.test', self.provider.users)
+
+    def test_failed_account_deletion_keeps_local_session_and_progress(self):
+        self.login(self.page)
+        self.provider.fail_delete = True
+        before = self.page.evaluate('JSON.stringify(state)')
+        self.page.once('dialog', lambda dialog: dialog.accept())
+        self.page.locator('#deleteAccountBtn').click()
+        self.page.wait_for_function('!Accounts.busy && !!Accounts.message')
+        self.assertIn('ei saanud kinnitada', self.page.locator('#accountMessage').inner_text())
+        self.assertEqual(self.page.evaluate('JSON.stringify(state)'), before)
+        self.assertIsNotNone(self.page.evaluate('Accounts.user'))
+        self.assertTrue(self.page.evaluate("!!localStorage.getItem('qrandurid-auth-session')"))
+        self.assertEqual(self.provider.deletions, 0)
+
+    def test_confirmed_account_deletion_clears_only_deleted_account_data(self):
+        page = self.page
+        self.login(page)
+        user_id = self.provider.users['one@example.test'][0]
+        other_id = self.provider.users['two@example.test'][0]
+        page.evaluate("(other)=>{localStorage.setItem(KEY+':account:'+other,JSON.stringify({username:'Teine'}));sessionStorage.setItem(Accounts.storageKey()+':temporary','private')}", other_id)
+        page.once('dialog', lambda dialog: dialog.accept())
+        page.locator('#deleteAccountBtn').click()
+        page.wait_for_function('!Accounts.user && !Accounts.busy && !Accounts.deleting')
+        self.assertEqual(self.provider.deletions, 1)
+        self.assertNotIn('one@example.test', self.provider.users)
+        self.assertNotIn(user_id, self.provider.rows)
+        self.assertTrue(page.evaluate("(id)=>!Object.keys(localStorage).some(k=>k.startsWith(KEY+':account:'+id))", user_id))
+        self.assertTrue(page.evaluate("(id)=>!Object.keys(sessionStorage).some(k=>k.startsWith(KEY+':account:'+id))", user_id))
+        self.assertTrue(page.evaluate("(id)=>!!localStorage.getItem(KEY+':account:'+id)", other_id))
+        self.assertFalse(page.evaluate("!!localStorage.getItem('qrandurid-auth-session')"))
+        self.assertIn('kustutatud', page.locator('#accountMessage').inner_text())
+        page.reload(wait_until='networkidle')
+        page.wait_for_function('!Accounts.initializing')
+        self.assertIsNone(page.evaluate('Accounts.user'))
 
 
 if __name__ == '__main__':

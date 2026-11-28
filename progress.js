@@ -19,21 +19,18 @@ function normalizeProgress(input) {
     result[key] = key === 'equippedFrame' && source[key] === null ? null
       : result[owned].includes(source[key]) ? source[key] : result[owned][0] || null;
   }
-  result.spotifyDemoV1 = true;
   result.musicMuted = source.musicMuted === true;
-  awardVisitCosmetics(result);
   return result;
 }
+// Gameplay comes from the server. Only editable profile preferences may stay local.
 function mergeProgress(cloud, local, preferLocal = true) {
-  const a = normalizeProgress(cloud), b = normalizeProgress(local);
-  const result = { ...(preferLocal ? b : a) };
-  for (const key of ['scanned', 'claimed', 'skins', 'songs', 'frames']) {
-    result[key] = [...new Set([...a[key], ...b[key]])];
+  const result = normalizeProgress(cloud), preferences = normalizeProgress(local);
+  if (preferLocal) {
+    result.username = preferences.username;
+    result.musicMuted = preferences.musicMuted;
+    for (const [key, owned] of [['equippedSkin','skins'],['equippedSong','songs'],['equippedFrame','frames']]) {
+      if ((key==='equippedFrame'&&preferences[key]===null)||result[owned].includes(preferences[key])) result[key]=preferences[key];
+    }
   }
-  // Preserve independently visited locations without awarding the same visit twice.
-  const missingXp = (one, other) => other.claimed.filter(id => !one.claimed.includes(id))
-    .reduce((sum, id) => sum + places[id].xp, 0);
-  result.totalXp = Math.max(a.totalXp + missingXp(a, b), b.totalXp + missingXp(b, a));
-  result.weeklyXp = Math.max(a.weeklyXp, b.weeklyXp);
-  return normalizeProgress(result);
+  return result;
 }

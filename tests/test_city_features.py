@@ -66,7 +66,7 @@ class CityFeaturesTests(unittest.TestCase):
 
     def test_directions_follow_selected_place_and_denied_location_does_not_block_them(self):
         page = self.page
-        page.evaluate("scanPlace('rotermann');closeSheet()")
+        page.evaluate("focusPlace('rotermann')")
         place = page.evaluate('places.rotermann')
         links = page.locator('#mapDirections a').evaluate_all('(els)=>els.map(a=>a.href)')
         self.assertEqual(parse_qs(urlparse(links[0]).query)['destination'], [f"{place['lat']},{place['lng']}"])

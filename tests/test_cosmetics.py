@@ -106,95 +106,60 @@ class CosmeticsTests(unittest.TestCase):
         page.locator('#skinsGrid [aria-label="Jüriöö tuli — lukus"]').click()
         self.assertIn('Jüriöö tuli', page.locator('#sheetContent h2').inner_text())
         self.assertEqual(page.locator('#sheetContent .btn').count(), 0)
-        self.assertEqual(page.evaluate('state.equippedSkin'), 's5')
+        self.assertEqual(page.evaluate('state.equippedSkin'), page.evaluate('defaults.equippedSkin'))
         page.keyboard.press('Escape')
         page.locator('#frameTab').click()
         page.locator('#framesGrid [aria-label="Vanalinna müür — lukus"]').click()
         self.assertTrue(page.locator('#sheetContent .frameArt').get_attribute('src').endswith('f10.svg'))
         self.assertEqual(page.locator('#sheetContent .btn').count(), 0)
         page.evaluate("equipFrame('f10');equipSkin('s22')")
-        self.assertEqual(page.evaluate('[state.equippedSkin,state.equippedFrame,state.frames.length]'), ['s5', 'f1', 2])
+        self.assertEqual(page.evaluate('[state.equippedSkin,state.equippedFrame,state.frames.length]'), [page.evaluate('defaults.equippedSkin'), 'f1', 2])
 
-    def test_frames_drop_from_qr_rewards_and_duplicates_award_xp(self):
+    def test_new_game_has_no_demo_points_places_or_free_reward_helpers(self):
         page = self.page
-        # Deterministic legendary frame drop through the actual reward pipeline.
-        script = """() => {const original=Math.random;try{Math.random=()=>0.999;
-            const reward=grantOne();save();showRewards([reward]);return reward;
-            }finally{Math.random=original}}"""
-        first = page.evaluate(script)
-        self.assertEqual(first['type'], 'frame')
-        self.assertFalse(first['duplicate'])
-        self.assertEqual(first['item']['id'], 'f12')
-        self.assertEqual(page.locator('#sheetContent .frameArt').count(), 1)
-        self.assertIn('Jüriöö tuli', page.locator('#sheetContent h2').inner_text())
-        before = page.evaluate('state.totalXp')
-        second = page.evaluate(script)
-        self.assertTrue(second['duplicate'])
-        self.assertEqual(page.evaluate('state.totalXp'), before + 200)
-        self.assertEqual(page.evaluate("state.frames.filter(id=>id==='f12').length"), 1)
-        page.keyboard.press('Escape')
-        page.locator('#frameTab').click()
-        page.locator('#framesGrid [aria-label="Jüriöö tuli"]').click()
-        page.locator('#sheetContent .btn').click()
-        self.assertEqual(page.evaluate('state.equippedFrame'), 'f12')
+        self.assertEqual(page.evaluate('[state.totalXp,state.weeklyXp,state.scanned,state.claimed]'), [0, 0, [], []])
+        self.assertEqual(page.evaluate('state.songs'), ['m1'])
+        self.assertEqual(page.evaluate('state.equippedSong'), 'm1')
+        self.assertEqual(page.locator('#resetDemoBtn').count(), 0)
+        self.assertTrue(page.evaluate("typeof scanPlace==='undefined' && typeof demoScan==='undefined' && typeof grantOne==='undefined'"))
 
-    def test_duplicate_place_card_awards_double_xp_and_persists(self):
+    def test_saved_profile_preferences_do_not_grant_unearned_milestones(self):
         page = self.page
-        page.evaluate("scanPlace('oldtown')")
-        self.assertEqual(page.evaluate('[state.totalXp,state.weeklyXp]'), [1060, 540])
-        self.assertEqual(page.evaluate('state.scanned'), ['oldtown'])
-        self.assertEqual(page.evaluate('state.claimed'), [])
-        self.assertIn('+200 XP', page.locator('#sheetContent h2').inner_text())
-        self.assertIn('2× XP', page.locator('.doubleXpBadge').inner_text())
-        page.reload(wait_until='networkidle')
-        self.assertEqual(page.evaluate('[state.totalXp,state.weeklyXp,state.scanned.length]'), [1060, 540, 1])
+        before = page.evaluate('[state.totalXp,state.skins,state.frames]')
+        page.evaluate("state.claimed=['oldtown','viru','telliskivi'];state.scanned=[...state.claimed];save()")
+        self.assertEqual(page.evaluate('[state.totalXp,state.skins,state.frames]'), before)
+        self.assertFalse(page.evaluate("state.skins.includes('s25')||state.frames.includes('f14')||state.frames.includes('f13')"))
 
-    def test_duplicate_card_keeps_visit_xp_separate_and_demo_can_draw_duplicates(self):
-        page = self.page
-        self.context.grant_permissions(['geolocation'])
-        self.context.set_geolocation({'latitude': 59.4350, 'longitude': 24.7536})
-        page.evaluate("scanPlace('viru');closeSheet()")
-        before = page.evaluate('[state.totalXp,state.weeklyXp]')
-        page.evaluate("scanPlace('viru');closeSheet()")
-        self.assertEqual(page.evaluate('[state.totalXp,state.weeklyXp]'), [before[0]+1000, before[1]+1000])
-        self.assertEqual(page.evaluate('state.claimed'), [])
-        page.evaluate('checkLocation()')
-        page.wait_for_function("state.claimed.includes('viru')")
-        self.assertEqual(page.evaluate('state.totalXp'), before[0]+1500)
-        page.keyboard.press('Escape')
-        page.evaluate('checkLocation()')
-        self.assertEqual(page.evaluate('state.totalXp'), before[0]+1500)
-        # All cards collected: a demo draw still yields a real duplicate reward.
-        page.evaluate("state.scanned=Object.keys(places);save()")
-        before = page.evaluate('state.totalXp')
-        page.evaluate("() => {const random=Math.random;try{Math.random=()=>0;demoScan()}finally{Math.random=random}}")
-        self.assertEqual(page.evaluate('state.totalXp'), before+200)
-        self.assertEqual(page.evaluate('state.scanned.length'), 50)
-        self.assertTrue(page.locator('.duplicateCardReward').is_visible())
-        before = page.evaluate('state.totalXp')
-        page.evaluate("scanPlace('invalid');scanPlace('constructor')")
-        self.assertEqual(page.evaluate('state.totalXp'), before)
+    def test_normalization_preserves_only_explicitly_owned_reward_items(self):
+        result = self.page.evaluate("""() => normalizeProgress({...defaults,
+          scanned:['oldtown','viru','telliskivi'],claimed:['oldtown','viru','telliskivi'],
+          frames:['f1','f2'],skins:['s1','s5']})""")
+        self.assertEqual(result['frames'], ['f1', 'f2'])
+        self.assertEqual(result['skins'], ['s1', 's5'])
+        self.assertEqual(result['totalXp'], 0)
 
-    def test_legacy_save_migrates_and_invalid_frame_is_sanitized(self):
+    def test_legacy_guest_earnings_are_not_imported_and_preferences_are_sanitized(self):
         saved = dict(username='Vana mängija', totalXp=4321, weeklyXp=789,
                      scanned=['oldtown', 'pirita'], claimed=['oldtown'],
                      skins=['s1', 's10'], songs=['m2', 'm24'],
                      equippedSkin='s10', equippedSong='m2', spotifyDemoV1=True)
         self.page.evaluate('(data)=>localStorage.setItem(KEY,JSON.stringify(data))', saved)
         self.page.reload(wait_until='networkidle')
-        self.assertEqual(self.page.evaluate('[state.totalXp,state.equippedSkin,state.equippedSong,state.claimed.length]'), [4321, 's10', 'm2', 1])
-        self.assertEqual(self.page.evaluate('state.frames'), ['f1', 'f2', 'f14'])
+        self.assertEqual(self.page.evaluate('[state.totalXp,state.equippedSkin,state.equippedSong,state.claimed.length]'), [0, 's1', 'm1', 0])
+        self.assertEqual(self.page.evaluate('state.frames'), ['f1', 'f2'])
+        self.assertEqual(self.page.evaluate('state.username'), 'Vana mängija')
+        self.assertEqual(self.page.evaluate('state.scanned'), [])
         saved.update(frames=['f2', 'f2', 'invalid'], equippedFrame='f12')
         self.page.evaluate('(data)=>localStorage.setItem(KEY,JSON.stringify(data))', saved)
         self.page.reload(wait_until='networkidle')
-        self.assertEqual(self.page.evaluate('state.frames'), ['f2', 'f14'])
+        self.assertEqual(self.page.evaluate('state.frames'), ['f1', 'f2'])
         self.assertEqual(self.page.evaluate('state.equippedFrame'), 'f2')
 
     def test_all_cosmetics_available_offline_after_install(self):
         page = self.page
         page.evaluate('navigator.serviceWorker.ready')
         page.wait_for_function('!!navigator.serviceWorker.controller')
-        cached = page.evaluate("caches.open('qrandurid-demo-social-v18-leader-account').then(async cache=>(await cache.keys()).map(r=>r.url))")
+        cached = page.evaluate("caches.open('qrandurid-release-v19').then(async cache=>(await cache.keys()).map(r=>r.url))")
         self.assertEqual(len([url for url in cached if '/art/' in url]), 26)
         self.context.set_offline(True)
         page.reload(wait_until='load')

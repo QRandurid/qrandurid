@@ -4,6 +4,7 @@ window.Accounts = {
   client: null, user: null, busy: false, mode: 'signin', recovering: false,
   message: '', status: 'Salvestatud selles seadmes', view: '', generation: 0,
   changes: 0, syncing: false, timer: null, loading: false, freshAccount: false,
+  initializing: true, sessionError: false, storageAvailable: true, deleting: false,
   storageKey() { return this.user ? `${KEY}:account:${this.user.id}` : KEY; },
   read(key, fallback = null) {
     try { return JSON.parse(localStorage.getItem(key)) ?? fallback; } catch (_) { return fallback; }
@@ -19,6 +20,7 @@ window.Accounts = {
     renderAll();
   },
   changed() {
+    if (this.deleting) return;
     if (!this.user) { this.status = 'Salvestatud selles seadmes'; this.render(); return; }
     this.changes++;
     this.write(`${this.storageKey()}:pending`, true);
@@ -30,7 +32,14 @@ window.Accounts = {
   async restore(session, recovery = false) {
     const next = session?.user || null;
     this.recovering = !!next && (recovery || this.recovering);
-    if (next?.id === this.user?.id) { this.render(); return; }
+    const recoveredSession = !!next && this.sessionError;
+    if (next) this.sessionError = false;
+    if (next?.id === this.user?.id) {
+      if (recoveredSession) this.initializing = false;
+      this.render();
+      if (recoveredSession) window.dispatchEvent(new Event('accountchange'));
+      return;
+    }
     const generation = ++this.generation;
     if (document.getElementById('scannerOverlay').style.display === 'flex') closeScanner();
     closeSheet();
@@ -43,14 +52,14 @@ window.Accounts = {
     this.status = next ? 'Laen kontole salvestatud mängu…' : 'Salvestatud selles seadmes';
     const cached = this.read(this.storageKey());
     this.freshAccount = !!next && cached === null;
-    this.apply(cached || defaults);
+    this.apply(next ? cached || defaults : mergeProgress(defaults, cached || defaults, true));
     if (next) {
       try { await this.sync(generation); }
       finally { if (generation === this.generation) { this.loading = false; this.render(); window.dispatchEvent(new Event('accountchange')); } }
     } else { window.dispatchEvent(new Event('accountchange')); }
   },
   async sync(generation = this.generation) {
-    if (!this.user || !this.client || this.syncing) return;
+    if (!this.user || !this.client || this.syncing || this.deleting) return;
     if (!navigator.onLine) { this.status = 'Võrguühenduseta · salvestatud seadmes'; this.render(); return; }
     const userId = this.user.id, key = this.storageKey();
     this.syncing = true;
@@ -144,13 +153,48 @@ window.Accounts = {
       this.busy = false; this.render();
     }
   },
-  importGuest() {
-    if (!this.user || this.loading) return;
-    const guest = this.read(KEY);
-    if (!guest) { this.message = 'Selles brauseris pole külalisena salvestatud mängu.'; this.render(); return; }
-    if (!confirm('Kas liidan selle brauseri külalisena kogutud kohad ja esemed sinu kontoga? Sinu konto senine edenemine jääb alles.')) return;
-    this.apply(mergeProgress(state, guest, false));
-    this.changed();
+  async deleteAccount() {
+    if (this.busy || this.deleting || !this.client || !this.user) return;
+    if (!confirm('Kas kustutan sinu konto ja kogu kontole salvestatud mängu jäädavalt? Seda ei saa tagasi võtta. Kasutatud QR-koodid jäävad kasutatuks.')) return;
+    const userId = this.user.id, key = this.storageKey(), generation = this.generation;
+    this.busy = this.deleting = true; this.message = ''; clearTimeout(this.timer); this.render();
+    try {
+      const { data, error } = await this.client.rpc('qrandurid_delete_account');
+      if (error) throw error;
+      if (data?.deleted !== true) throw new Error('delete_not_confirmed');
+      // Remove only this account's caches. Other accounts and guest progress stay separate.
+      for (const storageName of ['localStorage', 'sessionStorage']) {
+        try {
+          const storage = window[storageName];
+          for (const name of Object.keys(storage)) {
+            if (name === key || name.startsWith(key + ':')) storage.removeItem(name);
+          }
+        } catch (_) { /* Storage may be blocked by the browser. */ }
+      }
+      if (this.user?.id !== userId || this.generation !== generation) return;
+      ++this.generation; // Ignore an in-flight progress save for the deleted account.
+      for (const storageName of ['localStorage', 'sessionStorage']) {
+        try {
+          const storage = window[storageName];
+          for (const name of Object.keys(storage)) {
+            if (name === 'qrandurid-auth-session' || name.startsWith('qrandurid-auth-session-')) storage.removeItem(name);
+          }
+        } catch (_) { /* Confirmed server deletion must still complete locally. */ }
+      }
+      // After removing this session, SDK local sign-out also clears its in-memory state.
+      try { await this.client.auth.signOut({ scope: 'local' }); } catch (_) {}
+      this.recovering = false; this.sessionError = false;
+      window.Community?.clearVoucher();
+      await this.restore(null);
+      this.message = 'Sinu konto ja kontole salvestatud mäng on kustutatud.';
+      window.Community?.refresh();
+    } catch (error) {
+      if (this.user?.id === userId) this.message = String(error?.message || '').includes('ACCOUNT_REAUTH_REQUIRED')
+        ? 'Konto kustutamiseks logi turvalisuse huvides uuesti sisse ja proovi uuesti.'
+        : 'Konto kustutamise tulemust ei saanud kinnitada. Kontrolli ühendust ja proovi uuesti. Selle seadme salvestus säilib kuni kustutamise kinnituseni.';
+    } finally {
+      this.busy = this.deleting = false; this.render();
+    }
   },
   async logout() {
     if (this.busy || !this.client) return;
@@ -163,29 +207,57 @@ window.Accounts = {
   render() {
     const panel = document.getElementById('accountPanel');
     if (!panel) return;
-    const view = !this.client ? 'unconfigured' : this.recovering ? 'password' : this.user ? `user:${this.user.id}` : this.mode;
+    const view = this.initializing ? 'initializing' : this.sessionError && !this.user ? 'session-error' : !this.client ? 'unconfigured' : this.recovering ? 'password' : this.user ? `user:${this.user.id}` : this.mode;
     document.getElementById('profileAccountLabel').textContent = this.user ? 'MINU KONTO' : 'KÜLALINE';
     document.getElementById('saveStatus').textContent = this.status;
-    document.getElementById('resetDemoBtn').hidden = !!this.user;
     if (view !== this.view) {
       this.view = view;
-      if (view === 'unconfigured') {
+      if (view === 'initializing') {
+        panel.innerHTML = '<h3>Taastan sisselogimist…</h3><p>Ootan sinu konto sessiooni. Parooli pole vaja uuesti sisestada.</p>';
+      } else if (view === 'session-error') {
+        panel.innerHTML = '<h3>Taastan sinu kontot</h3><p>Kontoteenusega ei saadud ühendust. Ühenda Internetiga ja proovi sessiooni taastada.</p><button class="btn primary" onclick="Accounts.restoreSession()">TAASTA ÜHENDUS</button><p id="accountMessage" role="status"></p>';
+      } else if (view === 'unconfigured') {
         panel.innerHTML = '<h3>Sinu mäng jääb alles</h3><p>Edenemine salvestub automaatselt selles brauseris. E-posti ja parooliga pilvesalvestus pole veel ühendatud.</p>';
       } else if (this.user && !this.recovering) {
-        panel.innerHTML = `<h3>Minu konto</h3><p class="accountEmail">${esc(this.user.email || '')}</p><p>Kohad, XP, skinid, laulud ja raamid salvestatakse sinu kontole.</p><div class="miniActions"><button class="btn primary" onclick="Accounts.sync()">SALVESTA PILVE</button><button id="importGuestBtn" class="btn" onclick="Accounts.importGuest()">TOO KÜLALISE MÄNG KAASA</button><button class="btn" onclick="Accounts.logout()">LOGI VÄLJA</button></div><p id="accountMessage" role="status"></p>`;
+        panel.innerHTML = `<h3>Minu konto</h3><p class="accountEmail">${esc(this.user.email || '')}</p><p>Kohad, XP, skinid, laulud ja raamid salvestatakse sinu kontole.</p><div class="miniActions"><button id="syncAccountBtn" class="btn primary" onclick="Accounts.sync()">SALVESTA PILVE</button><button id="logoutAccountBtn" class="btn" onclick="Accounts.logout()">LOGI VÄLJA</button></div><p id="accountMessage" role="status"></p><div class="accountDanger"><p>Konto kustutamine eemaldab jäädavalt konto ja kontole salvestatud mängu.</p><button id="deleteAccountBtn" class="btn dangerButton" onclick="Accounts.deleteAccount()">KUSTUTA KONTO JÄÄDAVALT</button></div>`;
       } else {
         const passwordOnly = view === 'password', recover = view === 'recover', signup = view === 'signup';
-        panel.innerHTML = `<h3>${passwordOnly ? 'Vali uus parool' : recover ? 'Unustasid parooli?' : signup ? 'Loo oma konto' : 'Jätka oma seiklust'}</h3><p>${passwordOnly ? 'Uus parool peab sisaldama vähemalt 10 tähemärki.' : 'Logi sisse ja jätka sama mängu ka teises seadmes. Külalisena kogutu saad hiljem kontole kaasa tuua.'}</p><form id="accountForm" onsubmit="Accounts.submit(event)">${passwordOnly ? '' : '<label>E-post<input name="email" type="email" autocomplete="email" required maxlength="254" placeholder="sina@näide.ee"></label>'}${recover ? '' : `<label>Parool<input name="password" type="password" autocomplete="${signup || passwordOnly ? 'new-password' : 'current-password'}" required minlength="${signup || passwordOnly ? 10 : 1}" maxlength="128" ${signup || passwordOnly ? 'placeholder="Vähemalt 10 tähemärki"' : ''}></label>`}<button class="btn primary" type="submit">${passwordOnly ? 'SALVESTA UUS PAROOL' : recover ? 'SAADA TAASTAMISLINK' : signup ? 'LOO KONTO' : 'LOGI SISSE'}</button></form><div class="accountLinks">${passwordOnly ? '' : `<button onclick="Accounts.setMode('${signup || recover ? 'signin' : 'signup'}')">${signup || recover ? 'Tagasi sisselogimise juurde' : 'Loo uus konto'}</button>${recover ? '' : '<button onclick="Accounts.setMode(\'recover\')">Unustasin parooli</button>'}`}</div><p id="accountMessage" role="status"></p>`;
+        panel.innerHTML = `<h3>${passwordOnly ? 'Vali uus parool' : recover ? 'Unustasid parooli?' : signup ? 'Loo oma konto' : 'Jätka oma seiklust'}</h3><p>${passwordOnly ? 'Uus parool peab sisaldama vähemalt 10 tähemärki.' : 'Logi sisse ja jätka sama mängu ka teises seadmes. Sinu edenemine salvestub kontole.'}</p><form id="accountForm" onsubmit="Accounts.submit(event)">${passwordOnly ? '' : '<label>E-post<input name="email" type="email" autocomplete="email" required maxlength="254" placeholder="sina@näide.ee"></label>'}${recover ? '' : `<label>Parool<input name="password" type="password" autocomplete="${signup || passwordOnly ? 'new-password' : 'current-password'}" required minlength="${signup || passwordOnly ? 10 : 1}" maxlength="128" ${signup || passwordOnly ? 'placeholder="Vähemalt 10 tähemärki"' : ''}></label>`}<button class="btn primary" type="submit">${passwordOnly ? 'SALVESTA UUS PAROOL' : recover ? 'SAADA TAASTAMISLINK' : signup ? 'LOO KONTO' : 'LOGI SISSE'}</button></form><div class="accountLinks">${passwordOnly ? '' : `<button onclick="Accounts.setMode('${signup || recover ? 'signin' : 'signup'}')">${signup || recover ? 'Tagasi sisselogimise juurde' : 'Loo uus konto'}</button>${recover ? '' : '<button onclick="Accounts.setMode(\'recover\')">Unustasin parooli</button>'}`}</div><p id="accountMessage" role="status"></p>`;
       }
     }
     const message = document.getElementById('accountMessage');
     if (message) message.textContent = this.message;
     for (const button of panel.querySelectorAll('button')) button.disabled = this.busy;
-    const importButton = document.getElementById('importGuestBtn');
-    if (importButton) importButton.disabled = this.busy || this.loading;
+    const deleteButton = document.getElementById('deleteAccountBtn');
+    if (deleteButton) deleteButton.disabled = this.busy || this.loading;
+    if (!this.storageAvailable && !panel.querySelector('#accountStorageWarning')) {
+      panel.insertAdjacentHTML('beforeend', '<p id="accountStorageWarning" role="status">Brauser ei luba püsivat salvestamist. Sisselogimise säilitamiseks luba selle saidi salvestusruum ja ava mäng tavalises brauseriaknas.</p>');
+    }
     const retry = document.getElementById('retrySync');
     retry.hidden = !this.user;
     retry.disabled = this.syncing;
+  },
+  async restoreSession() {
+    if (!this.client) return;
+    this.initializing = true; this.sessionError = false; this.render();
+    window.dispatchEvent(new Event('accountchange'));
+    let timeout;
+    try {
+      const { data, error } = await Promise.race([
+        this.client.auth.getSession(),
+        new Promise((_, reject) => { timeout = setTimeout(() => reject(new Error('session_restore_timeout')), 15000); })
+      ]);
+      if (error) throw error;
+      await this.restore(data.session);
+    } catch (_) {
+      // A temporary refresh/network failure is not a user-requested logout.
+      this.sessionError = true;
+      this.status = 'Kontoteenuse ühendus on ajutiselt katkenud';
+    } finally {
+      clearTimeout(timeout);
+      this.initializing = false; this.render();
+      window.dispatchEvent(new Event('accountchange'));
+    }
   },
   async init() {
     const config = window.QRANDURID_ACCOUNT_CONFIG || {};
@@ -198,21 +270,28 @@ window.Accounts = {
         const claims = JSON.parse(atob(key.split('.')[1].replace(/-/g, '+').replace(/_/g, '/')));
         if (claims.role !== 'anon') throw new Error('private_key');
       }
+      let persistentStorage;
+      try {
+        persistentStorage = window.localStorage;
+        const probe = 'qrandurid-storage-check';
+        persistentStorage.setItem(probe, '1'); persistentStorage.removeItem(probe);
+      } catch (_) { this.storageAvailable = false; persistentStorage = undefined; }
       this.client = window.supabase.createClient(url.href, key, {
-        auth: { persistSession: true, autoRefreshToken: true, detectSessionInUrl: true,
-          storageKey: 'qrandurid-auth-session' },
+        auth: { persistSession: this.storageAvailable, autoRefreshToken: true, detectSessionInUrl: true,
+          ...(persistentStorage ? { storage: persistentStorage } : {}), storageKey: 'qrandurid-auth-session' },
         global: { fetch: (url, options) => fetch(url, { ...options, signal: options?.signal || AbortSignal.timeout(15000) }) }
       });
       this.client.auth.onAuthStateChange((event, session) => {
         // Avoid calling other SDK operations inside its authentication lock.
+        // Initial-session errors are handled by restoreSession, not as a logout.
+        if (event === 'INITIAL_SESSION' || (!session && event !== 'SIGNED_OUT')) return;
         setTimeout(() => this.restore(session, event === 'PASSWORD_RECOVERY'), 0);
       });
-      const { data } = await this.client.auth.getSession();
-      await this.restore(data.session);
-    } catch (_) { this.status = 'Salvestatud selles seadmes'; }
+      await this.restoreSession();
+    } catch (_) { this.initializing = false; this.status = 'Kontoteenus pole seadistatud'; }
     this.render();
-    window.addEventListener('online', () => this.sync());
+    window.addEventListener('online', () => { if (this.sessionError) this.restoreSession(); else this.sync(); });
     window.addEventListener('offline', () => { if (this.user) this.status = 'Võrguühenduseta · salvestatud seadmes'; this.render(); });
   }
 };
-Accounts.init();
+Accounts.ready = Accounts.init();

@@ -25,19 +25,6 @@ function setWardrobeCollection(collection) {
   renderSkins();renderFrames();
 }
 function toggleOwnedOnly(checked) { wardrobe.ownedOnly=checked;renderSkins();renderFrames(); }
-function awardVisitCosmetics(progress=state) {
-  const awarded=[];
-  for (const [type,catalog,key] of [['skin',skins,'skins'],['frame',frames,'frames']]) {
-    for (const item of catalog) {
-      const goal=item.unlock;
-      if (!goal||progress[key].includes(item.id)) continue;
-      if ((goal.place&&progress.claimed.includes(goal.place))||(goal.visits&&progress.claimed.length>=goal.visits)) {
-        progress[key].push(item.id);awarded.push({type,item});
-      }
-    }
-  }
-  return awarded;
-}
 function renderStyleGoals() {
   const goals=[
     {visits:1,name:'Esimene päris peatus',skin:null,frame:'f14'},

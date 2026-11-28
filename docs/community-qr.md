@@ -4,7 +4,7 @@
 
 Lihtsaim viis: ava hoidlas `supabase/activate-community.sql`, vajuta **Raw** ning
 kopeeri **terve faili sisu** oma projekti SQL Editorisse. See ühendfail sisaldab
-allolevat kolme sammu. Asenda editori varasem sisu täielikult ja käivita kõik koos.
+allolevaid samme. Asenda editori varasem sisu täielikult ja käivita kõik koos.
 Faili alguses peab olema `-- QRANDURID: COPY AND RUN THIS ENTIRE FILE`.
 
 Ühendfail luuakse käsuga `python3 tools/build_activation_sql.py`. Ära muuda selle
@@ -12,10 +12,12 @@ Faili alguses peab olema `-- QRANDURID: COPY AND RUN THIS ENTIRE FILE`.
 
 1. `supabase/schema.sql` (olemasolev privaatne kontosalvestus).
 2. `supabase/migrations/20261128_community_qr.sql`.
-3. `supabase/batches/20261128_30_codes.sql`.
+3. `supabase/migrations/20261128_production.sql`.
+4. `supabase/batches/20261128_30_codes.sql`.
 
-Kõik kolm on uuesti käivitatavad. Korduv käivitamine ei nulli kulutatud koode.
-See lisab tabelid ja kaks RPC-funktsiooni olemasolevat mänguprogressi kustutamata.
+Kõik sammud on uuesti käivitatavad. Korduv käivitamine ei nulli kulutatud koode.
+See lisab kontode kustutamise, serveripoolse külastuse kinnitamise ning QR-koodide
+kontrolli olemasolevat mänguprogressi kustutamata.
 Seejärel avalda veebilehe muudatused. Brauseris ei kasutata teenusekonto võtit.
 Kui SQL pole rakendatud või ühendus puudub, näidatakse veateadet, mitte näidismängijaid.
 
@@ -29,8 +31,9 @@ Kohalik PostgreSQL-test ei tähenda, et migratsioon on päris projektis rakendat
 - Avalikud on kasutajanimi, XP, kaartide arv ja valitud skin/raam/laul.
 - E-post, parool, sessioon, privaatne progress ja QR-koodide andmed ei ole avalikud.
 - Külalisi ega genereeritud mängijaid ei lisata tabeli täitmiseks.
-- Mängu senine XP on kliendi salvestatud tulemus. Konto kuulumine Auth süsteemi ei
-  tõenda inimese isikut ega tee olemasolevat punktiarvestust petmiskindlaks.
+- Edasise XP, inventari ja külastused kinnitab andmebaas. Vanu kontosalvestusi
+  selle uuendusega ei nullita. Seadme GPS-teade ei ole füüsilise kohalolu
+  võltsimiskindel tõend; server kontrollib kaugust ja sama külastuse kordumist.
 
 ## QR-koodid
 
@@ -55,7 +58,8 @@ Koodid kannavad tokenit URL-i fragmendis `#redeem=...`, et see ei läheks tavali
 HTTP-päringu ega Refereriga serverile. Koodid ise on üleantavad kupongid: jaga neid
 ainult inimestega, kellele soovid preemia anda. Avalikus hoidlas on ainult SHA-256
 räsid. Ära lisa QR-pilte, manifesti ega prindi-PDF-i GitHubi või veebilehe failideks.
-Vanad `?place=` lingid ei ole enam lunastatavad QR-koodid. Demo-avamise nupud on eemaldatud.
+Vanad `?place=` lingid ei ole enam lunastatavad QR-koodid. Näidis-avamise
+nupud ja kohalik punktide lisamine on eemaldatud.
 
 ## Uue partii loomine
 

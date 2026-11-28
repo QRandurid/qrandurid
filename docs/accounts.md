@@ -1,33 +1,73 @@
-# E-posti ja parooliga kontode ühendamine
+# Kontod ja salvestamine
 
-Mäng töötab endiselt GitHub Pagesis. Paroole, e-posti kinnitamist ja sessioone haldab Supabase Auth. Mängu privaatne edenemine läheb sama projekti Postgresi andmebaasi. GitHub Pages üksi ei paku andmebaasi ega autentimist.
+Mängu avalik aadress on https://qrandurid.github.io/qrandurid/ . Staatilist
+veebilehte teenindab GitHub Pages. E-posti kinnitamist, paroole ja sessioone
+haldab Supabase Auth; mängusalvestus on sama projekti Postgresi andmebaasis.
 
-## Ühekordne seadistus
+## Seadistus
 
-1. Loo enda [Supabase'i](https://supabase.com/dashboard) konto all projekt või kasuta olemasolevat. Vali sobiv piirkond ja hinnaplaan; seda vestlust pole ühegi projektiga ühendatud.
-2. Ava SQL Editor ja käivita hoidla `supabase/schema.sql`. See loob `qrandurid_progress` tabeli ja lubab igal sisseloginud kasutajal lugeda ning muuta ainult enda rida. Anonüümsel külastajal puudub tabelile ligipääs.
-3. Kontrolli Authentication → Providers alt, et Email/Password on lubatud. Jäta e-posti kinnitamine sisse. Avaliku kasutuse jaoks seadista enda SMTP ja vaata üle saatmislimiidid ning konto loomise kaitsed.
-4. Authentication → URL Configuration: pane Site URL-iks `https://qrandurid.github.io/qrandurid/` ning lisa sama aadress Redirect URLs nimekirja. Kui kasutad oma domeeni, kasuta selle tegelikku mänguaadressi. Testimiseks lisa ainult vajalikud kohalikud aadressid eraldi.
-5. Ava projekti Connect/API seaded. Kopeeri **Project URL** ja **publishable key** (`sb_publishable_…`) faili `account-config.js`. Sobib ka vana **anon**-võti. Need kaks väärtust on avalik brauserikonfiguratsioon. Ära lisa koodi `service_role`-võtit, `sb_secret_…`-võtit, andmebaasiparooli ega muid salajasi võtmeid.
-6. Avalda muudetud fail. Kui avaldamine muudab ainult konfiguratsiooni, muuda ka `service-worker.js` faili `CACHE_NAME` versiooni, et võrguühenduseta vahemälu uueneks.
-7. Loo testkonto, kinnita e-post, ava mõni koht ja vaheta skin. Logi teises brauseris sama kontoga sisse ning kontrolli edenemist. Kontrolli ka parooli taastamise kirja ning seda, et teine konto esimese edenemist ei näe.
+1. Kasuta olemasolevat Supabase’i projekti. Käivita SQL Editoris omaniku
+   õigustega **terve** `supabase/activate-community.sql` faili sisu. See on
+   uuesti käivitatav ja säilitab olemasolevad kasutajad ning kasutatud koodid.
+2. Authentication → Providers: luba Email/Password ja e-posti kinnitamine.
+   Avalikuks konto loomiseks seadista SMTP ning kontrolli saatmislimiite.
+3. Authentication → URL Configuration: kasuta Site URL-i ja Redirect URL-ina
+   `https://qrandurid.github.io/qrandurid/`.
+4. `account-config.js` sisaldab Project URL-i ja avalikku publishable/anon võtit.
+   Ära lisa sinna service_role, sb_secret_… võtit ega andmebaasiparooli.
+5. Avaldamise järel kontrolli päris kontoga loomist, kinnituskirja, sisselogimist,
+   lehe uuendamist ja parooli taastamist. Uue avaliku mängu kontroll on täpsemalt
+   failis [release.md](release.md).
 
-Kuni avalik konfiguratsioon puudub, ütleb profiilivaade ausalt, et pilvesalvestus pole veel ühendatud. Külalisena mängimine ja selles brauseris salvestamine töötavad edasi.
+## Püsiv sisselogimine
 
-## Salvestuse käitumine
+- Ametlik Supabase’i klient salvestab sessiooni sama veebiaadressi localStorage’i
+  ning uuendab access-tokenit refresh-tokeniga. Parooli rakendus ei salvesta.
+- Lehe uuendamisel oodatakse `getSession()` vastus ära ja kuvatakse
+  **Taastan sisselogimist…**, mitte uut sisselogimisvormi.
+- Ajutine taastamise võrgutõrge annab ühenduse taastamise nupu. See ei ole sama
+  mis kasutaja soovil väljalogimine. Pilvesalvestuse viga ei kustuta sessiooni.
+- Sama brauseri uus vaheleht taastab sama konto. Teise domeeni, teise brauseri
+  või eemaldatud/keelatud brauserisalvestuse puhul ei ole sama sessioon saadaval.
+- Testides kontrollitakse nii tavalist lehe uuendamist kui ka aegunud tokeni
+  uuendamist. Kasutaja algse tõrke üks täpne põhjus ei olnud reprodutseeritav;
+  samas parandasime teisele domeenile viinud logo ja asünkroonse taastamise vaate.
 
-- Sisselogimisel laaditakse konto enda mäng. Külalise edenemist ei kirjutata automaatselt teise inimese kontole.
-- Nupp **TOO KÜLALISE MÄNG KAASA** liidab selle brauseri külalisprogressi selgesõnalisel kinnitusel kontoga. Senised kohad ja kollektsioonid jäävad alles.
-- Muudatused salvestatakse kõigepealt seadmesse kasutaja ID alusel ning seejärel automaatselt pilve. Võrguühenduse taastudes proovitakse uuesti; profiilis on ka käsitsi kordamise nupp.
-- Väljalogimisel taastatakse eraldi külalismäng. Konto kohalik puhver ei lähe järgmise konto ega külalise salvestusse.
-- Samaaegsete seadmete korral kasutatakse versiooniga tingimuslikke kirjutusi ja konflikti korral uut lugemist. Kogutud esemete ja külastuste loendid ühendatakse. XP säilitab suurema kogusumma ning lisab teises harus puuduvate külastuste XP. Sama koha XP-d ei liideta kaks korda. Eraldi seadmetes saadud duplikaatpreemiate XP-d ei summeerita; nädalapunktidest jääb suurem väärtus. Nimi ja valitud kujundus tulevad ootel kohaliku muudatuse korral sellest seadmest, muidu pilvest.
-- Avalik edetabel näitab päris kontode pilve salvestatud kasutajanime, kogutud XP-d ja profiili kujundust. E-posti, autentimisandmeid ega täielikku salvestust ei avaldata. See nõuab faili `supabase/migrations/20261128_community_qr.sql` rakendamist. XP ise pärineb endiselt kliendipoolsest mängust; võistluslik petmiskindlus vajaks eraldi serveripoolset punktiarvestust. Ühekordsete QR-koodide kulutamist kontrollib juba andmebaas.
-- Rakenduse enda kood ei salvesta paroole. Supabase'i ametlik klient haldab sessioonitokeneid ja nende uuendamist. Teenusekonto salajasi võtmeid ei kasutata.
+## Mängu salvestamine
 
-## Kontrollid
+- Sisselogimisel laaditakse konto enda serverisse salvestatud mäng. Külalise
+  ega varasema demo XP-d kontole üle ei kanta.
+- Uus konto alustab 0 XP ja avamata kohtadega; olemas on ainult algne kujundus.
+  Varasemaid päris kontosalvestusi ei nullita selle uuendusega.
+- Avatud kohad, külastused, inventar ja XP tulevad serverist. Klient saab
+  salvestada kasutajanime ning valida ainult talle kuuluva kujunduse/laulu.
+- Külastus ja QR-kood salvestatakse eraldi atomaarsete funktsioonidega. Sama
+  sündmuse kordus ei anna uut preemiat. Vaata [community-qr.md](community-qr.md).
+- Seadmes hoitakse konto ID järgi eraldatud puhvrit. Väljalogimine taastab
+  eraldi külalisvaate. Pooleliolev vastus ei tohi muuta järgmise konto mängu.
+- Edetabelis on ainult päris Auth kontode avalik kasutajanimi, XP ja kujundus;
+  e-posti, sessiooni ega täielikku salvestust ei avaldata.
 
-`PYTHONDONTWRITEBYTECODE=1 python3 -m unittest discover -s tests -v`
+## Konto kustutamine
 
-Vajalikud on Python Playwright ja Chromium. Testid käivitavad kohaliku HTTP-serveri. Konto testides asendatakse Supabase'i HTTP-teenus kontrollitud testvastustega; need ei tõenda päris e-kirjade saatmist ega tegeliku projekti RLS-poliitikat. Viimased tuleb pärast projekti ühendamist kontrollida kahe päris testkontoga.
+Nupp **KUSTUTA KONTO JÄÄDAVALT** küsib enne toimingut kinnitust. Funktsioon
+`qrandurid_delete_account()` kasutab autentitud konto ID-d ja kustutab
+`auth.users` rea. Välisvõtmed eemaldavad konto mängusalvestuse ning Auth
+sessioonid/identiteedid. Edetabeli kirje kaob koos salvestusega.
 
-Edetabeli ja 30 ühekordse QR-koodi seadistus: [community-qr.md](community-qr.md).
+Kasutatud QR-koodidest eemaldatakse konto seos, kuid kulutamise aeg ja algne
+kohtade tulemus jäävad alles, et konto kustutamine ei aktiveeriks koodi uuesti.
+Edu kinnitamise järel eemaldab brauser selle konto puhvri ja sessiooni. Teiste
+kontode kohalikke andmeid ei kustutata. Kustutamise vastuse kadumisel ei väideta,
+et toiming kindlasti õnnestus või ebaõnnestus: sama kontoga saab uuesti proovida.
+
+## Testid
+
+```sh
+PYTHONDONTWRITEBYTECODE=1 python3 -m unittest discover -s tests -v
+```
+
+Brauseritestid kasutavad Python Playwrighti, Chromiumi ja kontrollitud Auth HTTP
+vastuseid. Need ei saada päris kirju ega kustuta päris kontosid. Eraldi kohaliku
+PostgreSQL-i testid kontrollivad SQL-i õigusi, punktiarvestust, kustutamist ja
+paralleelseid päringuid; nende käivitamine on kirjeldatud failis `community-qr.md`.

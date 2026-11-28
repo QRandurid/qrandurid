@@ -11,3 +11,11 @@ Unmodified browser distribution from https://cdn.jsdelivr.net/npm/leaflet@1.9.4/
 License: BSD-2-Clause, in leaflet/LICENSE. Includes the stock marker/layer images.
 Served locally so the map UI and device position do not depend on a script CDN.
 OpenStreetMap background tiles still require Internet access.
+
+# html5-qrcode 2.3.8
+
+Unmodified minified distribution from the official npm package.
+Source: https://registry.npmjs.org/html5-qrcode/-/html5-qrcode-2.3.8.tgz
+SHA-512 npm integrity verified before extraction. Apache-2.0 license in
+html5-qrcode-LICENSE. Served locally so QR camera scanning does not depend
+on a third-party script CDN.

@@ -1,6 +1,7 @@
 """Tallinn poster sheets, theme filters and deterministic visit rewards."""
 import unittest
 import test_cosmetics as browser_support
+import browser_game_support as game
 
 
 class WardrobeTests(unittest.TestCase):
@@ -47,43 +48,45 @@ class WardrobeTests(unittest.TestCase):
         page.locator('.nav button').first.click()
         self.assertTrue(page.locator('.hero').is_visible())
 
-    def test_demo_drops_do_not_unlock_visit_rewards_and_real_visits_do(self):
+    def test_server_visit_response_unlocks_and_equips_milestone_rewards(self):
         page = self.page
-        page.evaluate("for(let n=0;n<80;n++)demoScan();closeSheet()")
-        self.assertEqual(page.evaluate('state.claimed.length'), 0)
-        self.assertFalse(page.evaluate("state.frames.includes('f14')||state.skins.includes('s25')"))
+        progress = page.evaluate("({...structuredClone(defaults),scanned:['oldtown','viru','telliskivi'],claimed:['oldtown','viru']})")
+        game.player(page, progress)
+        self.assertFalse(page.evaluate("state.frames.includes('f13')||state.skins.includes('s25')"))
+        point = page.evaluate('places.telliskivi')
+        progress['claimed'].append('telliskivi')
+        progress['totalXp'] = sum(page.evaluate('(id)=>places[id].xp', place) for place in progress['claimed'])
+        progress['frames'] += ['f14', 'f13']
+        progress['skins'] += ['s25']
+        game.reply(page, progress=progress)
+        self.context.set_geolocation({'latitude': point['lat'], 'longitude': point['lng']})
         page.locator('.nav button').first.click()
-        for place_id in ('oldtown', 'viru', 'telliskivi'):
-            point = page.evaluate('(id)=>places[id]', place_id)
-            self.context.set_geolocation({'latitude': point['lat'], 'longitude': point['lng']})
-            page.evaluate('(id)=>{if(!state.scanned.includes(id))scanPlace(id);closeSheet();focusPlace(id)}', place_id)
-            page.locator('#locationBtn').click()
-            page.wait_for_function('(id)=>state.claimed.includes(id)', arg=place_id)
-            page.keyboard.press('Escape')
+        page.evaluate("focusPlace('telliskivi')")
+        page.locator('#locationBtn').click()
+        page.wait_for_function("state.claimed.includes('telliskivi')")
         self.assertTrue(page.evaluate("state.frames.includes('f14')&&state.frames.includes('f13')&&state.skins.includes('s25')"))
-        self.assertEqual(page.evaluate("state.frames.filter(id=>id==='f14').length"), 1)
         self.assertEqual(page.locator('#styleGoalCount').inner_text(), '2 / 6')
-        before = page.evaluate('[state.totalXp,state.frames.length,state.skins.length]')
-        page.evaluate('save();save()')
-        self.assertEqual(page.evaluate('[state.totalXp,state.frames.length,state.skins.length]'), before)
+        page.keyboard.press('Escape')
         page.evaluate("equipSkin('s25');equipFrame('f13')")
-        page.reload(wait_until='networkidle')
         self.assertEqual(page.evaluate('[state.equippedSkin,state.equippedFrame]'), ['s25', 'f13'])
+        self.assertEqual(page.evaluate("Accounts.read(Accounts.storageKey()).equippedFrame"), 'f13')
 
-    def test_secret_and_visit_milestones_backfill_without_duplicate_rewards(self):
+    def test_server_owned_secret_and_visit_milestones_display_without_client_backfill(self):
         page = self.page
-        # Simulate a previously saved player's 25 real visits; exclude Tammsaare.
-        page.evaluate("state.claimed=Object.keys(places).filter(id=>id!=='tammsaare').slice(0,25);state.scanned=[...state.claimed];save()")
-        self.assertTrue(page.evaluate("['s25','s27','s29','s32'].every(id=>state.skins.includes(id))"))
-        self.assertTrue(page.evaluate("['f13','f14','f18','f19','f23'].every(id=>state.frames.includes(id))"))
+        progress = page.evaluate("({...structuredClone(defaults),claimed:Object.keys(places).filter(id=>id!=='tammsaare').slice(0,25)})")
+        progress['scanned'] = progress['claimed'][:]
+        # Receipt fields are supplied by the server; rendering must not invent them.
+        progress['frames'] += ['f13','f14','f18','f19','f23']
+        progress['skins'] += ['s25','s27','s29','s32']
+        game.player(page, progress)
         self.assertFalse(page.evaluate("state.skins.includes('s31')||state.frames.includes('f24')"))
-        page.evaluate("state.claimed.push('tammsaare');state.scanned.push('tammsaare');save()")
-        self.assertTrue(page.evaluate("state.skins.includes('s31')&&state.frames.includes('f24')"))
+        self.assertEqual(page.locator('#styleGoalCount').inner_text(), '5 / 6')
+        progress['claimed'].append('tammsaare')
+        progress['scanned'].append('tammsaare')
+        progress['skins'].append('s31')
+        progress['frames'].append('f24')
+        page.evaluate('(progress)=>Accounts.apply(progress)', progress)
         self.assertEqual(page.locator('#styleGoalCount').inner_text(), '6 / 6')
-        before = page.evaluate('[state.skins.length,state.frames.length,state.totalXp]')
-        page.reload(wait_until='networkidle')
-        self.assertEqual(page.evaluate('[state.skins.length,state.frames.length,state.totalXp]'), before)
-        page.locator('.nav button').nth(3).click()
         page.locator('#skinRarity').select_option('SECRET')
         self.assertEqual(page.locator('#skinsGrid button').count(), 1)
         self.assertIn('Eesti vöökiri', page.locator('#skinsGrid').inner_text())

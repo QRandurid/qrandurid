@@ -131,7 +131,7 @@ class CommunityTests(unittest.TestCase):
         page.wait_for_function('Community.pending===null && !Community.busy')
         self.assertEqual(page.locator('.qrPlaces li').count(), 5)
         self.assertEqual(page.evaluate('state.claimed.length'), 0)
-        self.assertEqual(page.evaluate('state.totalXp'), 860)
+        self.assertEqual(page.evaluate('state.totalXp'), 0)
         self.assertTrue(page.evaluate('(ids)=>ids.every(id=>state.scanned.includes(id))', self.awards))
         page.evaluate('(token)=>Community.offer(token)', self.token)
         page.wait_for_function('!Accounts.syncing')

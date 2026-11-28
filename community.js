@@ -3,6 +3,8 @@ window.Community = {
   rows: [], status: 'loading', busy: false, pending: null, request: 0,
   async refresh() {
     const request = ++this.request;
+    if (window.Accounts?.initializing) { this.status='initializing'; this.rows=[]; this.render(); return; }
+    if (window.Accounts?.sessionError && !window.Accounts.user) { this.status='session-error'; this.rows=[]; this.render(); return; }
     if (!window.Accounts?.user) {
       this.status = 'guest'; this.rows = []; this.render(); return;
     }
@@ -31,6 +33,8 @@ window.Community = {
   render() {
     const list = document.getElementById('leaderList');
     if (!list) return;
+    if(window.Accounts?.initializing){document.getElementById('leaderAccountDetails').hidden=true;list.innerHTML='<p class="notice" role="status">Taastan sisselogimist…</p>';return;}
+    if(window.Accounts?.sessionError&&!window.Accounts.user){document.getElementById('leaderAccountDetails').hidden=true;list.innerHTML='<section class="leaderGate"><h3>Taastan sinu kontot</h3><p>Kontoteenuse ühendus katkes. Proovi sessiooni taastada, et jätkata oma kontoga.</p><button class="btn primary" onclick="Accounts.restoreSession()">TAASTA ÜHENDUS</button></section>';return;}
     const guest = !window.Accounts?.user;
     document.getElementById('leaderAccountDetails').hidden = guest;
     if (guest) {
@@ -87,6 +91,8 @@ window.Community = {
   },
   prompt() {
     if (!this.pending || this.busy) return;
+    if(window.Accounts?.initializing)return;
+    if(window.Accounts?.sessionError&&!window.Accounts.user){openSheet('<div class="cosmeticDetail"><h2>Taastan sinu kontot</h2><p>Enne koodi kasutamist taasta ühendus oma kontoga. Koodi pole veel kasutatud.</p><button class="btn primary" onclick="Accounts.restoreSession()">TAASTA ÜHENDUS</button></div>');return;}
     const loggedIn = !!window.Accounts?.user;
     openSheet(`<div class="cosmeticDetail"><span class="tag rare">ÜHEKORDNE QR-KOOD</span><h2>Viis juhuslikku sihtkohta</h2><p>Kood avab 5 erinevat juhuslikku kohta. Kui võimalik, valitakse seni avamata kohad. Kohapealse XP saad endiselt külastusega.</p><p>Koodi saab kasutada ainult üks mängija ühe korra.</p><p id="qrMessage" role="status">${loggedIn ? 'Vajuta allolevat nuppu, et kood oma kontol kasutada.' : 'Koodi kasutamiseks logi esmalt sisse. Koodi pole veel kasutatud.'}</p><button id="redeemQrBtn" class="btn primary" onclick="${loggedIn ? 'Community.redeem()' : 'Community.signIn()'}">${loggedIn ? 'AVA 5 KOHTA' : 'LOGI SISSE'}</button></div>`);
   },
@@ -117,7 +123,6 @@ window.Community = {
       if (generation !== accounts.generation) return;
       if (!data || !Array.isArray(data.places) || data.places.length !== 5 || new Set(data.places).size !== 5 || data.places.some(id => !Object.hasOwn(places, id))) throw new Error('QR_INVALID_RESPONSE');
       const merged = mergeProgress(data.progress, state, true);
-      merged.scanned = [...new Set([...merged.scanned, ...data.places])];
       accounts.apply(merged);
       accounts.changed();
       this.clearVoucher();

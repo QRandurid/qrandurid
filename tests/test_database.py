@@ -32,6 +32,8 @@ class DatabaseTests(unittest.TestCase):
             create table if not exists auth.users(id uuid primary key, email text);
             create or replace function auth.uid() returns uuid language sql stable as
               $$ select nullif(current_setting('request.jwt.claim.sub', true), '')::uuid $$;
+            create table if not exists auth.sessions(id uuid primary key, user_id uuid references auth.users(id) on delete cascade);
+            create table if not exists auth.identities(id uuid primary key, user_id uuid references auth.users(id) on delete cascade);
             grant usage on schema auth to anon, authenticated;
             grant execute on function auth.uid() to anon, authenticated;
         ''')
@@ -40,6 +42,9 @@ class DatabaseTests(unittest.TestCase):
         cls.migration = (root / 'supabase/migrations/20261128_community_qr.sql').read_text()
         cls.connection.execute(cls.migration)
         cls.connection.execute(cls.migration)  # A second apply must preserve state.
+        cls.release_migration = (root / 'supabase/migrations/20261128_production.sql').read_text()
+        cls.connection.execute(cls.release_migration)
+        cls.connection.execute(cls.release_migration)
 
     @classmethod
     def tearDownClass(cls):
@@ -129,6 +134,7 @@ class DatabaseTests(unittest.TestCase):
 
     def test_catalog_failure_rolls_back_consumption_and_progress(self):
         with self.connection.transaction(force_rollback=True):
+            self.connection.execute('delete from public.qrandurid_cosmetic_catalog')
             self.connection.execute('delete from public.qrandurid_qr_places')
             # Separate savepoint is necessary to inspect state after the exception.
             try:
@@ -140,3 +146,157 @@ class DatabaseTests(unittest.TestCase):
             else:self.fail('Expected an incomplete-catalog error')
             self.assertIsNone(self.connection.execute('select redeemed_at from public.qrandurid_qr_codes').fetchone()[0])
             self.assertEqual(self.connection.execute('select count(*) from public.qrandurid_progress').fetchone()[0], 0)
+
+
+    def claim(self, user, place='oldtown', latitude=None, longitude=None):
+        if latitude is None and longitude is None:
+            latitude, longitude = self.connection.execute(
+                'select latitude,longitude from public.qrandurid_qr_places where id=%s', (place,)).fetchone()
+        with self.psycopg.connect(DSN) as conn:
+            conn.execute('set local role authenticated')
+            conn.execute("select set_config('request.jwt.claim.sub', %s, true)", (str(user) if user else '',))
+            return conn.execute('select public.qrandurid_claim_visit(%s,%s,%s)', (place, latitude, longitude)).fetchone()[0]
+
+    def seed_progress(self, user, scanned):
+        self.connection.execute('insert into public.qrandurid_progress(user_id,progress) values (%s,%s::jsonb)',
+                                (user, json.dumps(dict(scanned=scanned))))
+
+    def test_direct_client_writes_cannot_forge_points_inventory_or_open_places(self):
+        payload = dict(username='Test player', totalXp=999999, weeklyXp=9999, scanned=['oldtown'],
+                       claimed=['oldtown'], skins=['s32'], songs=['m45'], frames=['f24'], equippedSkin='s32')
+        with self.psycopg.connect(DSN) as conn:
+            conn.execute('set local role authenticated')
+            conn.execute("select set_config('request.jwt.claim.sub', %s, true)", (str(self.one),))
+            result = conn.execute('insert into public.qrandurid_progress(user_id,progress) values (%s,%s::jsonb) returning progress',
+                                  (self.one, json.dumps(payload))).fetchone()[0]
+            self.assertEqual(result['totalXp'], 0)
+            self.assertEqual(result['weeklyXp'], 0)
+            self.assertEqual(result['scanned'], [])
+            self.assertEqual(result['claimed'], [])
+            self.assertEqual(result['skins'], ['s1','s5'])
+            self.assertEqual(result['songs'], ['m1'])
+            self.assertEqual(result['equippedSkin'], 's1')
+            self.assertEqual(result['username'], 'Test player')
+            payload.update(username='Changed', equippedSkin='s5', equippedFrame=None, musicMuted=True)
+            result = conn.execute('update public.qrandurid_progress set progress=%s::jsonb where user_id=%s returning progress',
+                                  (json.dumps(payload), self.one)).fetchone()[0]
+            self.assertEqual(result['totalXp'], 0)
+            self.assertEqual(result['scanned'], [])
+            self.assertEqual(result['equippedSkin'], 's5')
+            self.assertIsNone(result['equippedFrame'])
+            self.assertTrue(result['musicMuted'])
+            self.assertEqual(result['username'], 'Changed')
+
+    def test_qr_new_account_has_zero_score_and_canonical_starter_items(self):
+        result = self.rpc(self.one)
+        p = result['progress']
+        self.assertEqual(p['totalXp'], 0)
+        self.assertEqual(p['claimed'], [])
+        self.assertEqual(p['skins'], ['s1','s5'])
+        self.assertEqual(p['frames'], ['f1','f2'])
+        self.assertEqual(p['songs'], ['m1'])
+        self.assertEqual(p['equippedSkin'], 's1')
+
+    def test_first_visit_awards_saved_xp_and_milestone_only_once(self):
+        self.seed_progress(self.one, ['oldtown'])
+        result = self.claim(self.one)
+        self.assertFalse(result['replayed'])
+        self.assertEqual(result['progress']['claimed'], ['oldtown'])
+        self.assertIn('f14', result['progress']['frames'])
+        self.assertIn(dict(type='frame',id='f14'), result['unlocked'])
+        self.assertIn(result['reward']['type'], ['skin','song','frame'])
+        self.assertEqual(result['progress']['totalXp'], 100 + result['reward']['bonus'])
+        self.assertEqual(result['xp_gained'], 100 + result['reward']['bonus'])
+        version = self.connection.execute('select version from public.qrandurid_progress where user_id=%s', (self.one,)).fetchone()[0]
+        again = self.claim(self.one)
+        self.assertTrue(again['replayed'])
+        self.assertEqual(again['xp_gained'], 0)
+        self.assertIsNone(again['reward'])
+        self.assertEqual(again['progress'], result['progress'])
+        self.assertEqual(version, self.connection.execute('select version from public.qrandurid_progress where user_id=%s', (self.one,)).fetchone()[0])
+
+    def test_three_visits_grant_guaranteed_matching_catalog_rewards(self):
+        self.seed_progress(self.one, ['oldtown','viru','telliskivi'])
+        for place in ['oldtown','viru','telliskivi']:
+            result = self.claim(self.one, place)
+        self.assertIn('s25', result['progress']['skins'])
+        self.assertIn('f13', result['progress']['frames'])
+        self.assertIn('f14', result['progress']['frames'])
+        self.assertEqual(len(result['progress']['claimed']), 3)
+
+    def test_visit_rejects_unowned_far_invalid_or_anonymous_requests(self):
+        self.seed_progress(self.one, ['oldtown'])
+        checks = [(None, 'oldtown', 59.437, 24.7453, 'VISIT_LOGIN_REQUIRED'),
+                  (self.one, 'pirita', 59.437,24.7453, 'VISIT_PLACE_LOCKED'),
+                  (self.one, 'oldtown', 0,0,'VISIT_TOO_FAR'),
+                  (self.one, 'oldtown', float('nan'),24.7453,'VISIT_INVALID_COORDINATES'),
+                  (self.one, 'oldtown', float('inf'),24.7453,'VISIT_INVALID_COORDINATES'),
+                  (self.one, 'oldtown', 59.437,float('-inf'),'VISIT_INVALID_COORDINATES'),
+                  (self.one, 'missing', 59.437,24.7453,'VISIT_PLACE_UNKNOWN')]
+        for user,place,latitude,longitude,message in checks:
+            with self.subTest(error=message), self.assertRaisesRegex(self.psycopg.Error,message):
+                self.claim(user,place,latitude,longitude)
+        row = self.connection.execute('select progress from public.qrandurid_progress where user_id=%s', (self.one,)).fetchone()[0]
+        self.assertEqual(row['totalXp'], 0)
+        self.assertEqual(row['claimed'], [])
+
+    def test_two_concurrent_visit_requests_grant_once(self):
+        self.seed_progress(self.one, ['oldtown'])
+        with concurrent.futures.ThreadPoolExecutor(2) as pool:
+            results = list(pool.map(lambda _: self.claim(self.one), [1,2]))
+        self.assertEqual(sum(not r['replayed'] for r in results), 1)
+        first = next(r for r in results if not r['replayed'])
+        stored = self.connection.execute('select progress,version from public.qrandurid_progress where user_id=%s', (self.one,)).fetchone()
+        self.assertEqual(stored[0]['totalXp'], 100 + first['reward']['bonus'])
+        self.assertEqual(stored[0]['claimed'], ['oldtown'])
+        self.assertEqual(stored[1], 2)
+
+    def test_delete_rpc_removes_own_auth_data_progress_and_public_entry(self):
+        self.rpc(self.one)
+        self.seed_progress(self.two, ['oldtown'])
+        for table in ['sessions','identities']:
+            self.connection.execute('insert into auth.'+table+' values (%s,%s)', (uuid.uuid4(),self.one))
+        with self.psycopg.connect(DSN) as conn:
+            conn.execute('set local role authenticated')
+            conn.execute("select set_config('request.jwt.claim.sub', %s, true)", (str(self.one),))
+            self.assertEqual(conn.execute('select public.qrandurid_delete_account()').fetchone()[0], {'deleted':True})
+        self.assertIsNone(self.connection.execute('select 1 from auth.users where id=%s', (self.one,)).fetchone())
+        self.assertIsNone(self.connection.execute('select 1 from public.qrandurid_progress where user_id=%s', (self.one,)).fetchone())
+        for table in ['sessions','identities']:
+            self.assertEqual(self.connection.execute('select count(*) from auth.'+table+' where user_id=%s', (self.one,)).fetchone()[0], 0)
+        self.assertIsNotNone(self.connection.execute('select 1 from auth.users where id=%s', (self.two,)).fetchone())
+        code = self.connection.execute('select redeemed_at,redeemed_by from public.qrandurid_qr_codes').fetchone()
+        self.assertIsNotNone(code[0]); self.assertIsNone(code[1])
+        self.assertNotIn(str(self.one), str(self.connection.execute('select * from public.qrandurid_leaderboard()').fetchall()))
+        with self.assertRaisesRegex(self.psycopg.Error,'QR_ALREADY_USED'):
+            self.rpc(self.two)
+        # An old JWT's subject cannot recreate a deleted auth account via progress.
+        with self.psycopg.connect(DSN) as conn:
+            conn.execute('set local role authenticated')
+            conn.execute("select set_config('request.jwt.claim.sub', %s, true)", (str(self.one),))
+            with self.assertRaises(self.psycopg.errors.ForeignKeyViolation):
+                conn.execute('insert into public.qrandurid_progress(user_id,progress) values (%s,%s::jsonb)', (self.one,'{}'))
+
+    def test_delete_rpc_rejects_anonymous_and_cannot_target_another_account(self):
+        with self.psycopg.connect(DSN) as conn:
+            conn.execute('set local role authenticated')
+            with self.assertRaisesRegex(self.psycopg.Error,'ACCOUNT_LOGIN_REQUIRED'):
+                conn.execute('select public.qrandurid_delete_account()')
+        with self.psycopg.connect(DSN) as conn:
+            conn.execute('set local role anon')
+            with self.assertRaises(self.psycopg.errors.InsufficientPrivilege):
+                conn.execute('select public.qrandurid_delete_account()')
+        with self.psycopg.connect(DSN) as conn:
+            conn.execute('set local role authenticated')
+            conn.execute("select set_config('request.jwt.claim.sub', %s, true)", (str(self.one),))
+            with self.assertRaises(self.psycopg.errors.UndefinedFunction):
+                conn.execute('select public.qrandurid_delete_account(%s)', (self.two,))
+
+    def test_release_reapply_preserves_existing_progress_and_spent_vouchers(self):
+        self.rpc(self.one)
+        before = self.connection.execute('select progress,version from public.qrandurid_progress where user_id=%s', (self.one,)).fetchone()
+        self.connection.execute(self.release_migration)
+        after = self.connection.execute('select progress,version from public.qrandurid_progress where user_id=%s', (self.one,)).fetchone()
+        self.assertEqual(before, after)
+        with self.assertRaisesRegex(self.psycopg.Error,'QR_ALREADY_USED'):
+            self.rpc(self.two)
