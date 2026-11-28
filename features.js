@@ -18,10 +18,53 @@ function renderMapDirections() {
   panel.innerHTML = place ? `<span>Jalgsi sihtkohta: <strong>${esc(place.name)}</strong></span><div class="miniActions">${directionsLinks(place)}</div>` : '<span>Vali avatud koht, et alustada teekonda.</span>';
 }
 let myLocationMarker = null, myAccuracyCircle = null, myLocationWatch = null, myLocationGeneration = 0;
+// Attempts stay in this tab only. The server remains authoritative about visits.
+const autoArrivalAttempts = new Map();
+let autoArrivalDispatching = false;
+function maybeAutoClaimVisit(position) {
+  const accounts = window.Accounts;
+  const coords = position?.coords;
+  if (myLocationWatch === null || autoArrivalDispatching || typeof checkLocation !== 'function'
+      || !accounts?.user || !accounts.client || accounts.initializing || accounts.loading
+      || accounts.syncing || accounts.busy || locationPending || !navigator.onLine) return;
+  if (!coords || ![coords.latitude, coords.longitude, coords.accuracy].every(Number.isFinite)
+      || coords.latitude < -90 || coords.latitude > 90 || coords.longitude < -180 || coords.longitude > 180
+      || coords.accuracy < 0 || coords.accuracy > 50) return;
+  if (document.getElementById('modal')?.classList.contains('open')
+      || document.getElementById('scannerOverlay')?.style.display === 'flex') return;
+  const now = performance.now();
+  let nearest = null, nearestDistance = Infinity;
+  for (const id of state.scanned) {
+    if (!Object.hasOwn(places, id) || state.claimed.includes(id)) continue;
+    const key = `${accounts.user.id}:${id}`;
+    const previous = autoArrivalAttempts.get(key);
+    if (previous !== undefined && now - previous < 30000) continue;
+    const place = places[id];
+    const meters = distance(coords.latitude, coords.longitude, place.lat, place.lng);
+    if (meters <= 50 && meters < nearestDistance) {
+      nearest = { id, key }; nearestDistance = meters;
+    }
+  }
+  if (!nearest) return;
+  // Register before invoking: checkLocation updates the map using this same fix.
+  // This also limits retry traffic when the service or connection is unavailable.
+  autoArrivalAttempts.set(nearest.key, now);
+  for (const [key, at] of autoArrivalAttempts) {
+    if (now - at > 300000) autoArrivalAttempts.delete(key);
+  }
+  autoArrivalDispatching = true;
+  try {
+    const result = checkLocation(position, nearest.id);
+    if (result && typeof result.catch === 'function') result.catch(() => {});
+  } finally {
+    autoArrivalDispatching = false;
+  }
+}
 function updateMyLocation(position, center = false) {
   const { latitude, longitude, accuracy } = position.coords;
   if (![latitude, longitude, accuracy].every(Number.isFinite)) return;
   document.getElementById('myLocationStatus').textContent = `Sinu asukoht · täpsus ±${Math.round(accuracy)} m${map ? '' : ' · kaarti ei saanud laadida'}`;
+  maybeAutoClaimVisit(position);
   if (!map || typeof L === 'undefined') return;
   const latlng = [latitude, longitude];
   if (!myLocationMarker) {

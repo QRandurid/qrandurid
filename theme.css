@@ -1,0 +1,317 @@
+/* Tallinna lood — paper, Baltic ink and the red roofs of the old town.
+   Loaded after the component styles. No remote fonts or visual dependencies. */
+:root {
+  --bg: #f3eee3;
+  --panel: #fffcf4;
+  --panel2: #e8e4d8;
+  --line: #cbc8ba;
+  --text: #173546;
+  --muted: #626b65;
+  --blue: #1f5b77;
+  --purple: #1f5b77;
+  --lime: #1f5b77;
+  --gold: #866019;
+  --red: #a13f32;
+  --lilac: #e9d7af;
+  --mint: #e3e9d9;
+  --acid: #e9d7af;
+  --ink: #173546;
+  --paper: #f3eee3;
+  --brick: #a84f35;
+}
+html, body { background: var(--paper); color: var(--ink); }
+body { font-family: Arial, Helvetica, sans-serif; }
+::selection { background: #d9bba0; color: #173546; }
+:focus-visible { outline: 3px solid #236b91; outline-offset: 3px; }
+button:disabled { cursor: default; }
+.wrap { max-width: 1120px; padding-top: 30px; }
+
+/* A solid masthead and six clear destinations, rather than floating glass. */
+.top { background: var(--ink); backdrop-filter: none; border-bottom: 3px solid #a84f35; color: #fffcf4; padding-top: calc(13px + env(safe-area-inset-top,0px)); padding-bottom: 13px; }
+.logo { font-size: 23px; font-weight: 700; letter-spacing: -.7px; }
+.logo b { color: #fffcf4; }
+.logo img { filter: grayscale(1) brightness(2); border-radius: 5px; }
+.topstats strong { color: #f0d7a3; font-size: 17px; font-variant-numeric: tabular-nums; }
+.topstats span { color: #d3d8d1; letter-spacing: .8px; font-size: 9px; }
+.accountShortcut { color: #f3eee3; font-size: 9px; letter-spacing: .6px; text-decoration: underline; text-underline-offset: 3px; }
+.nav { background: #fffcf4; backdrop-filter: none; border-color: #b7bbae; border-top: 2px solid var(--ink); padding-top: 5px; box-shadow: none; }
+.nav button { position: relative; border-radius: 0; color: #5b6b6c; font-size: 9px; letter-spacing: .35px; min-height: 53px; }
+.nav button.active { color: var(--ink); background: #e9e8dc; }
+.nav button.active:before { content: ''; position: absolute; top: 0; left: 18%; right: 18%; height: 3px; background: var(--brick); }
+.nav button svg { stroke-width: 1.6; width: 20px; height: 20px; }
+
+/* The front page reads like a city guide. */
+.hero { color: var(--ink); background: none; border: 0; border-top: 3px solid var(--ink); border-bottom: 1px solid var(--line); border-radius: 0; padding: 32px 0; gap: 40px; }
+.hero small { color: #526258; font-size: 10px; letter-spacing: 1.4px; }
+.hero small:before { width: 8px; height: 8px; background: var(--brick); border-radius: 0; }
+.hero h1 { font-family: Georgia, 'Times New Roman', serif; font-weight: 500; font-size: clamp(43px,6.4vw,76px); letter-spacing: -.055em; line-height: 1.02; margin-top: 20px; }
+.hero h1 em { color: var(--brick); }
+.hero p { color: #596861; font-size: 14px; max-width: 430px; }
+.heroActions { gap: 10px; margin-top: 24px; }
+.scanBtn { background: var(--brick); border: 1px solid var(--brick); border-radius: 5px; padding: 14px 19px; font-size: 12px; letter-spacing: .35px; box-shadow: none; }
+.scanBtn:hover { background: #8b3d29; transform: none; }
+.heroDemo { border-color: #9da79c; border-radius: 5px; color: var(--ink); background: transparent; }
+.heroDemo:hover { background: #e6e4d8; }
+.questSteps { border: 0; border-left: 1px solid #b9c0b3; border-radius: 0; background: none; padding: 12px 0 12px 23px; gap: 23px; }
+.questSteps>small { color: #526258; letter-spacing: .9px; }
+.questStep>b { background: none; border: 0; border-radius: 0; width: 26px; height: auto; justify-content: start; color: var(--brick); font: 17px Georgia, serif; }
+.questStep strong { color: var(--ink); font-size: 12px; }
+.questStep span { color: #69736b; line-height: 1.5; }
+.questProgress { background: none; border-radius: 0; border-width: 0 0 1px; padding: 18px 0; margin-top: -4px; }
+.questProgress>div { padding-left: 0; }
+.questProgress>div+div { padding-left: 22px; }
+.questProgress strong { color: var(--ink); font: 29px Georgia, serif; letter-spacing: -.7px; }
+.questProgress span { color: #667167; font-size: 10px; }
+.sectionTitle { align-items: baseline; margin-top: 20px; }
+.sectionTitle h2 { font: 500 30px/1.12 Georgia, 'Times New Roman', serif; letter-spacing: -.7px; }
+.sectionTitle span { font-size: 10px; color: #667167; }
+.wardrobeTitle { font-family: Georgia, 'Times New Roman', serif; font-size: clamp(28px,4vw,38px)!important; font-weight: 500; letter-spacing: -1px!important; }
+
+/* Matte surfaces, substantial controls and restrained corners. */
+.panel, .notice, .collectible, .placeCard, .leaderRow, .statBox, .mapDirections,
+.leaderGate, .styleGoals, .styleGoal, .saveStatusBar, .demoBox { border-radius: 7px; box-shadow: none; }
+.panel, .collectible, .placeCard, .leaderRow, .statBox { background: var(--panel); border-color: var(--line); }
+.btn { border-radius: 5px; background: #fffcf4; border-color: #aeb6a9; color: var(--ink); min-height: 44px; font-size: 11px; letter-spacing: .2px; }
+.btn:hover { background: #e5e5d8; border-color: #647d7c; }
+.btn.primary { background: var(--blue); border-color: var(--blue); color: white; }
+.btn.primary:hover { background: #18475d; border-color: #18475d; }
+.btn.blue { background: #e6ece8; color: #1f5369; border-color: #b3c4bf; }
+.btn:active, .scanBtn:active { transform: none; }
+.notice { background: #faf7ed; border-color: #cbd0c1; color: #5f6b62; }
+.notice.success { background: #e8edde; border-color: #b5c2a7; color: #34513c; }
+.notice.error { background: #f7e9e1; border-color: #d4b1a3; color: #8b3d2f; }
+.catalogTools input, .catalogTools select, .accountPanel input, .editRow input { background: #fffcf4; border-color: #b4bdae; color: var(--ink); border-radius: 5px; }
+.catalogTools input::placeholder, .accountPanel input::placeholder, .editRow input::placeholder { color: #768174; opacity: 1; }
+.catalogTools input { min-width: 150px; }
+.tag { letter-spacing: 1px; font-size: 9px; }
+.tag.common, .common { color: #667263; }
+.tag.rare, .rare { color: #235f7b; }
+.tag.epic, .epic { color: #a04d36; }
+.tag.legendary, .legendary { color: #866019; }
+.pill { border-radius: 3px; }
+.xpReward { color: #265e72; }
+.placeCard.selected { border-color: #285e73; box-shadow: inset 0 0 0 1px #285e73; }
+.placeCard.rarity-common { border-top-color: #7d8b78; }
+.placeCard.rarity-rare { border-top-color: #397997; }
+.placeCard.rarity-epic { border-top-color: #ab6349; }
+.placeCard.rarity-legendary { border-top-color: #a7843c; }
+.placeCard h3 { letter-spacing: -.25px; line-height: 1.3; }
+.placeStatus { letter-spacing: .7px; }
+.rarityCount { border-radius: 3px; background: #faf7ef; font-size: 8px; }
+.rarityCount.secret { background: #173546; border-color: #173546; color: #f6edda; box-shadow: none; }
+#map { background: #e2e6db; border-color: #a4b5aa; border-radius: 7px; }
+.leaflet-container { font-family: Arial, Helvetica, sans-serif; }
+.leaflet-bar { border-radius: 4px; box-shadow: none; }
+.mapDirections { background: #e8ebdf; border-color: #c0c9b9; }
+.mapToolbar span { color: #637261; }
+.milestone { background: #e8e8dd; border-color: #d2d5c7; border-radius: 6px; }
+.milestone b { color: #8a9585; }
+.milestone.complete { color: #34563c; background: #e4ebd8; border-color: #b3c2a1; }
+.milestone.complete b { color: #466d42; }
+
+/* Poster collection, shown as a small print archive. */
+.wardrobeIntro, .frameIntro { color: #667166; }
+.wardrobeEdition { gap: 12px; padding-bottom: 15px; border-bottom: 1px solid var(--line); }
+.wardrobeEdition>span { background: #173546; color: #f4e4bd; border-radius: 2px; font-size: 8px; letter-spacing: 1.2px; }
+.wardrobeEdition b { color: #667166; font-weight: 400; }
+.lookPreview { border-radius: 7px; border-color: #c4c7b7; background: #e4e6d8; color: #173546; gap: 20px; }
+.lookPreview .tag, .lookPreview p { color: #536859; }
+.lookPreview h3 { font: 500 27px/1.12 Georgia, serif; letter-spacing: -.5px; }
+.lookPreview .removeFrame { color: #255d75; }
+.collectionChips button { background: #faf7ef; border-color: #b9c2b3; border-radius: 4px; color: #536556; font-size: 11px; }
+.collectionChips button[aria-pressed=true] { background: #234b5d; border-color: #234b5d; color: #fff9eb; }
+.ownedToggle { color: #5e6e5e; }
+.ownedToggle input { accent-color: #235f7b; }
+.cosmeticTabs { border-bottom-color: #b9c2b3; gap: 24px; }
+.cosmeticTabs button { font-size: 11px; color: #667166; letter-spacing: .6px; }
+.cosmeticTabs button[aria-selected=true] { border-color: #a84f35; color: #173546; }
+.cosmeticTabs button span { background: #e5e8db; border-radius: 2px; color: #536859; }
+.skinCard, .frameCard { border: 1px solid #c8c9bb; border-radius: 6px; background: #fffcf4; color: #173546; padding: 10px 10px 18px; box-shadow: none; }
+.skinCard h3, .frameCard h3 { color: #173546; font-size: 15px; line-height: 1.3; }
+.skinCard p, .frameCard p { color: #667166; }
+.skinCard .skinPreview, .skinCard .skinPreview>.skinArt { border-radius: 2px; }
+.skinCard .skinPreview { background: #e7dfcc!important; }
+.skinCard:hover, .frameCard:hover, .skinCard.locked:hover { transform: none; border-color: #607e7e; box-shadow: none; }
+.skinCard:hover .skinPreview>.skinArt { transform: none; }
+.skinCard .skinSerial, .skinCard .collectionLabel { border-radius: 2px; background: #f4eddce8; color: #385348; border-color: #c6c8b6; font-size: 8px; }
+.framePreview, .frameCard .framePreview { background: #e7e4d8; border-radius: 3px; box-shadow: none; }
+.avatarStage>.frameArt, .frame-f13>.frameArt, .frame-f16>.frameArt, .frame-f19>.frameArt, .frame-f21>.frameArt, .frame-f24>.frameArt { filter: none; }
+.skinCard .tag.common, .frameCard .tag.common { color: #667263; }
+.skinCard .tag.rare, .frameCard .tag.rare { color: #235f7b; }
+.skinCard .tag.epic, .frameCard .tag.epic { color: #a04d36; }
+.skinCard .tag.legendary, .frameCard .tag.legendary { color: #866019; }
+.equipped, .skinCard.equipped, .frameCard.equipped { border-color: #255d75; box-shadow: inset 0 0 0 1px #255d75; }
+.equipped:after, .skinCard.equipped:after, .frameCard.equipped:after { background: #255d75; color: #fffaf0; border-radius: 2px; letter-spacing: .6px; }
+.frameCard.equipped .framePreview { box-shadow: none; }
+.goalLabel { color: #4d6854; }
+.localFrame { border-color: #4a7c93; box-shadow: none; }
+.localFrame.motif-folk { border-color: #4a7c93; outline-color: #f0e9d8; }
+.localFrame.motif-flower:before { color: #477da2; text-shadow: none; }
+.styleGoals { background: #faf7ee; border-color: #c6cbbb; border-radius: 6px; }
+.styleGoals summary small, .goalsIntro { color: #667166; }
+.styleGoals summary>span:last-child { background: #e5e8dc; color: #536859; border-radius: 3px; }
+.styleGoals summary:after { color: #6e806a; }
+.styleGoal { background: #f1f0e5; border-color: #d2d6c6; border-radius: 5px; }
+.goalArt { background: #e3e2d5; border-radius: 3px; }
+.styleGoal small { color: #6a764e; }
+.styleGoal p { color: #6f776b; }
+.styleGoal.complete { background: #e8edde; border-color: #b8c6ab; }
+.styleGoal.complete small { color: #3d6545; }
+.goalProgress { background: #dbe0d1; }
+.goalProgress span, .styleGoal.complete .goalProgress span { background: #668264; }
+
+/* Music sleeves keep a simple printed-record motif. */
+.demoBox { background: #e8ebdf; border-color: #c3cdbb; }
+.demoBox strong { color: #234f64; }
+.songCover, .songCover.cover3 { background: #6b8995; border-radius: 3px; }
+.songCover.cover1 { background: #b77559; }
+.songCover.cover2 { background: #73958a; }
+.songCover.cover4 { background: #b89a5e; }
+.songCover.cover5 { background: #8e9d76; }
+.vinyl { background: #203846; border: 3px solid #475b61; box-shadow: none; transform: none; }
+.vinyl:before { background: #aa5b42; border-color: #eadfbe; }
+.vinyl:after { background: #213b46; }
+.musicServices { gap: 6px; }
+.musicServices a { background: #faf7ef; color: #235f7b; border-color: #c5cdbd; border-radius: 3px; font-size: 10px; }
+.musicServices a:hover { background: #e1e8dc; border-color: #7e9887; }
+.listenLink { color: #235f7b; }
+
+/* Profile, account and reward surfaces share the same material palette. */
+.profileHero { --muted: #c8d0c4; --blue: #e8ddb9; background: #173546; border-color: #173546; border-radius: 7px; color: #fff9ec; }
+.profileHero h2 { font-family: Georgia, serif; font-weight: 500; letter-spacing: -.5px; }
+.profileHero .tag { color: #e8d3a8; }
+.profileSong { color: #d2dccd; }
+.profileHero .musicServices a { background: #244b5c; border-color: #5b7578; color: #f3ead6; }
+.spotifyWrap { border-color: #526b6f; border-radius: 5px; background: #173546; }
+.statsGrid { gap: 8px; }
+.statBox strong { color: #173546; font: 31px Georgia, serif; letter-spacing: -.6px; }
+.progress { background: #d7ddcc; border-radius: 2px; }
+.progress>div { background: #557760; }
+.saveStatusBar { background: #e5eadd; color: #42634f; border: 1px solid #c4ceba; }
+.saveStatusBar button { color: #255f74; }
+.accountPanel .accountEmail { color: #235f7b; }
+.accountPanel h3 { color: #173546; font-family: Georgia, serif; font-weight: 500; font-size: 24px; }
+.accountLinks button { color: #235f7b; }
+#accountMessage:not(:empty) { background: #e6ebdf; color: #47634c; border-radius: 4px; }
+.accountDanger { border-top-color: #d1c4b5; }
+.accountPanel .dangerButton { background: #fbf0e9; border-color: #b47c69; color: #93432e; }
+.accountPanel .dangerButton:hover { background: #a64b34; color: #fffaf1; }
+#accountStorageWarning { background: #f4e9c9; color: #735b22; border-radius: 4px; }
+.leaderRow { border-radius: 5px; padding: 14px 12px; }
+.leaderRow.me { background: #e4ebde; border-color: #638579; }
+.leaderRow:hover { border-color: #6c8a86; }
+.leaderXp { color: #235f7b; font-variant-numeric: tabular-nums; }
+.rank { font-family: Georgia, serif; font-weight: 500; font-size: 16px; }
+.leaderGate { background: #e8e8dc; border: 1px solid #c1caba; padding: 38px 20px; }
+.leaderGate h3 { font: 500 clamp(25px,4vw,35px)/1.15 Georgia, serif; color: #173546; letter-spacing: -.8px; }
+.leaderGate p { color: #60715f; }
+.scannerTop, #scannerOverlay { background: #173546; }
+.scannerTop .btn { background: #244b5c; border-color: #74908e; color: #fff9eb; }
+.scanFrame { border-color: #e7d5a9; border-radius: 8px; }
+.scanHint { background: #173546f2; border-color: #698584; border-radius: 5px; }
+.modal { background: #152f3dbd; }
+.sheet { border-radius: 8px 8px 0 0; background: #f3eee3; border-color: #9cae9e; box-shadow: none; }
+.sheetHandle { border-radius: 2px; background: #a9b7a6; }
+.cosmeticDetail h2 { font-family: Georgia, serif; font-weight: 500; }
+.detailArt { background: #e4e3d5; border-radius: 6px; }
+.lockedHint { background: #e5e7da; border-radius: 4px; }
+.toast { background: #173546; border-color: #5e797a; color: #fff9e9; border-radius: 5px; box-shadow: none; }
+.siteLink { color: #697564; font-size: 10px; letter-spacing: .5px; }
+
+/* SECRET is ink and a quiet star; no flashing or glowing surfaces. */
+.placeCard.rarity-secret:not(.locked), .secretReward { background: #173546; color: #fff9eb; border-color: #47656b; border-top: 3px solid #b69559; border-radius: 7px; animation: none; box-shadow: none; }
+.placeCard.rarity-secret:not(.locked):before { color: #e4d3a8; font-size: 23px; text-shadow: none; }
+.placeCard.rarity-secret:not(.locked) h3, .secretReward h2 { color: #fff; text-shadow: none; }
+.placeCard.rarity-secret:not(.locked) p, .placeCard.rarity-secret:not(.locked) .placeStatus, .secretReward p { color: #d1d9cb; }
+.placeCard.rarity-secret:not(.locked) .xpReward { color: #ead6a9; text-shadow: none; filter: none; }
+.placeCard.rarity-secret:not(.locked) .tag.secret, .tag.secret { color: #173546; background: #eadfbe; border-color: #eadfbe; border-radius: 2px; box-shadow: none; }
+.placeCard.rarity-secret:not(.locked) .btn { color: #173546; background: #f6eedb; border-color: #b9c3b1; }
+.placeCard.rarity-secret.selected { outline: 2px solid #a88c54; outline-offset: 2px; }
+.skinCard.secret:not(.locked), .frameCard.secret:not([aria-label$="— lukus"]) { background: #173546; border-color: #78918c; box-shadow: none; }
+.skinCard.secret:not(.locked) h3, .frameCard.secret:not([aria-label$="— lukus"]) h3 { color: #fff9eb; }
+.skinCard.secret:not(.locked) p, .frameCard.secret:not([aria-label$="— lukus"]) p { color: #d1d9cb; }
+.skinCard .tag.secret, .frameCard.secret .tag { background: #eadfbe; color: #173546; box-shadow: none; }
+.secretMapMarker { background: #173546; border-color: #f3eee3; border-radius: 5px; box-shadow: none; animation: none; }
+.secretMapMarker span, .secretMapPopup .secret { text-shadow: none; }
+.secretMapPopup .leaflet-popup-content-wrapper, .secretMapPopup .leaflet-popup-tip { background: #173546; color: #fff9eb; box-shadow: none; }
+
+.collectible.common{border-top:3px solid #7d8b78}.collectible.rare{border-top:3px solid #397997}.collectible.epic{border-top:3px solid #ab6349}.collectible.legendary{border-top:3px solid #a7843c}
+
+/* Locked state always wins over rarity, including SECRET and profile frames. */
+body .placeCard.locked, body .placeCard.rarity-secret.locked,
+body .collectible.locked, body .skinCard.locked, body .frameCard[aria-label$="— lukus"] {
+  background: #ededed!important; color: #666!important; border: 1px solid #d0d0d0; border-top: 3px solid #b8b8b8; box-shadow: none!important; animation: none!important;
+}
+body .placeCard.locked:before, body .placeCard.rarity-secret.locked:before { content: none; }
+body .placeCard.locked h3, body .placeCard.rarity-secret.locked h3,
+body .collectible.locked h3, body .skinCard.locked h3, body .frameCard[aria-label$="— lukus"] h3 { color: #555; text-shadow: none; }
+body .placeCard.locked p, body .placeCard.locked .xpReward, body .placeCard.locked .placeStatus,
+body .collectible.locked p, body .skinCard.locked p, body .frameCard[aria-label$="— lukus"] p,
+body .placeCard.locked .tag, body .placeCard.rarity-secret.locked .tag.secret,
+body .collectible.locked .tag, body .skinCard.locked .tag.secret, body .frameCard[aria-label$="— lukus"] .tag {
+  background: none; color: #666; border-color: transparent; box-shadow: none; text-shadow: none; filter: none;
+}
+body .placeCard.locked .lockIcon { background: #dedede; border-color: #c8c8c8; border-radius: 4px; color: #5c5c5c; }
+body .placeCard.locked .btn { background: #f7f7f7; color: #555; border-color: #c8c8c8; }
+body .skinCard.locked .skinPreview, body .frameCard[aria-label$="— lukus"] .framePreview { background: #d9d9d9!important; filter: grayscale(1); }
+body .skinCard.locked .skinPreview>.skinArt { filter: grayscale(1) contrast(.82); opacity: .7; }
+body .frameCard[aria-label$="— lukus"] .framePreview>.avatarStage { filter: grayscale(1); opacity: .68; }
+body .musicCard.locked .songCover { background: #c5c5c5; filter: grayscale(1); }
+body .collectible.locked .collectionLabel { background: #e5e5e5; color: #666; border-color: #c7c7c7; }
+
+@media(min-width:700px) {
+  .nav { border-radius: 7px 7px 0 0; width: 630px; }
+  .sheet { border-radius: 8px; }
+  .cards { gap: 14px; }
+  .collectionGrid { gap: 16px; }
+}
+@media(max-width:600px) {
+  .wrap { padding: 22px 14px 26px; }
+  .top { padding-left: 14px; padding-right: 14px; }
+  .logo { font-size: 20px; gap: 7px; }
+  .logo img { width: 29px; height: 29px; }
+  .topstats strong { font-size: 15px; }
+  .hero { padding: 25px 0 23px; gap: 25px; }
+  .hero h1 { font-size: 49px; margin-top: 18px; }
+  .hero p { font-size: 13px; }
+  .heroActions { gap: 8px; }
+  .scanBtn { padding: 13px 14px; font-size: 11px; }
+  .heroDemo { font-size: 10px; padding: 12px; }
+  .questSteps { padding: 17px 0 0; border-left: 0; border-top: 1px solid #c3c9bc; grid-template-columns: repeat(3,minmax(0,1fr)); gap: 12px; }
+  .questStep { display: block; }
+  .questStep>b { display: block; margin-bottom: 9px; font-size: 17px; }
+  .questStep strong { font-size: 11px; line-height: 1.35; }
+  .questStep span { font-size: 10px; line-height: 1.5; }
+  .questProgress { margin-bottom: 23px; padding: 15px 0; }
+  .questProgress>div+div { padding-left: 12px; }
+  .questProgress strong { font-size: 25px; }
+  .questProgress span { font-size: 9px; }
+  .sectionTitle h2 { font-size: 27px; }
+  .sectionTitle span { font-size: 9px; text-align: right; }
+  .lookPreview { gap: 14px; padding: 14px; }
+  .lookPreview h3 { font-size: 23px; }
+  .skinCard h3, .frameCard h3 { font-size: 14px; }
+  .collectionChips button { font-size: 10px; padding: 9px 10px; }
+  .cosmeticTabs { gap: 17px; }
+  .cosmeticTabs button { font-size: 9px; }
+  .profileHero h2 { font-size: 22px; }
+  .leaderGate { padding: 32px 17px; }
+  .leaderGate h3 { font-size: 29px; }
+  .leaderRow { padding: 12px 9px; gap: 7px; }
+  .leaderName { font-size: 12px; }
+  .leaderXp { font-size: 12px; }
+}
+@media(max-width:350px) {
+  .logo { font-size: 18px; }
+  .hero h1 { font-size: 43px; }
+  .heroActions { display: grid; grid-template-columns: 1fr; }
+  .heroDemo { min-height: 44px; }
+  .collectionChips { gap: 5px; }
+  .collectionChips button { padding: 9px; }
+  .skinCard .collectionLabel { font-size: 6px; letter-spacing: .2px; }
+}
+
+/* Native audio controls sit within the record card without another visual layer. */
+.musicPreview{width:100%;border-top:1px solid #c8cebe;margin-top:12px;padding-top:10px}.musicPreviewButton{width:100%;justify-content:center;font-size:10px}.musicPreviewStatus{display:block;color:#667166;font-size:10px;line-height:1.55;margin-top:7px}.musicPreviewAudio{display:block;width:100%;height:34px;margin-top:9px;color-scheme:light;accent-color:#235f7b}body .musicCard.locked .musicPreview{border-color:#ccc}body .musicCard.locked .musicPreviewButton{background:#f7f7f7;color:#555;border-color:#c8c8c8}body .musicCard.locked .musicPreviewStatus{color:#666}
+.songRewardDisc{display:block;position:relative;width:140px;height:140px;margin:0 auto;border:10px solid #2c4d5b;outline:1px solid #708783;border-radius:50%;background:#173546}.songRewardDisc:before{content:'';position:absolute;inset:32px;border:7px solid #e5d8b4;border-radius:50%;background:#a84f35}.songRewardDisc:after{content:'';position:absolute;left:calc(50% - 3px);top:calc(50% - 3px);width:6px;height:6px;border-radius:50%;background:#173546}.secretReward .rewardUse{background:#f4e7c8;color:#173546;border-color:#f4e7c8}
+.musicPreview [data-preview-attribution]{display:inline-block;margin-top:8px;font-size:10px;line-height:1.5;color:#24576d;text-underline-offset:3px}.profileHero .musicPreviewStatus{color:#c8d5cc}.profileHero .musicPreview [data-preview-attribution]{color:#efdfb8}

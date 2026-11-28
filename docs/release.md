@@ -41,8 +41,9 @@ Enne mängijatele jagamist kontrolli avalikul aadressil ühe päris testkontoga:
    automaatselt; uus konto alustab 0 XP ja avamata kohtadega.
 3. Skanni üks päris QR-kood ning vajuta **AVA 5 KOHTA**. See kulutab selle
    koodi päriselt. Viis kohta peavad säilima ka lehe uuendamisel.
-4. Mine ühe avatud koha juurde, kinnita asukoht ning kontrolli, et sama
-   külastuse kordus ei annaks uut XP-d ega preemiat.
+4. Lülita asukoha jälgimine sisse ja mine ühe avatud koha juurde. Kuni 50 m
+   kaugusel kinnitatakse külastus automaatselt, kui GPS-i täpsus on kuni 50 m.
+   Kontrolli, et sama külastuse kordus ei annaks uut XP-d ega preemiat.
 5. Kustuta ainult selleks loodud testkonto konto kustutamise nupuga.
    Konto ei tohi enam sisse logida ega edetabelis esineda; selle kasutatud
    QR-kood peab jääma kasutatuks.
@@ -63,6 +64,10 @@ pilvemasinas blokeeris võrguvahendaja päris Supabase’i päringud 403 veaga.
 - Kohad tulevad ühekordsetest QR-koodidest. Juhuslikud külastuspreemiad,
   inventar ja XP salvestab server. Otse brauserist saadetud mänguväljad ei
   anna enam serveris lisapunkte ega lukustatud esemeid.
+- Automaatne külastus vajab kasutaja sisse lülitatud asukoha jälgimist. Valitakse
+  lähim avatud ja külastamata punkt. Hoia mäng brauseris avatud; telefoni
+  taustarežiimis ei ole asukohauuendused garanteeritud. Dialoogi või skanneri ajal uut preemiaakent
+  ei avata; ebaõnnestunud katset korratakse kõige varem 30 sekundi pärast.
 - Asukohakontroll kasutab seadme teatatud GPS-koordinaate. Server kontrollib
   kaugust ja korduskasutust, kuid see ei ole seadme asukoha võltsimise vastane
   riistvaraline tõend.
@@ -82,3 +87,19 @@ PYTHONDONTWRITEBYTECODE=1 python3 -m unittest discover -s tests -v
 Andmebaasi testide jaoks kasuta eraldi kohalikku `qrandurid_test...` nimega
 PostgreSQL-i andmebaasi ning tööriistade nõudeid, nagu kirjeldatud failis
 `docs/community-qr.md`. Ära käivita andmebaasiteste oma päris Supabase’i projektis.
+
+## Profiililaulu eelkuulamine
+
+Iga kataloogiloo profiilivaates on nupp **KUULA KATKENDIT**. Päring tehakse alles
+vajutamisel ametlikku Apple/iTunes Search API-sse; sisselogimisandmeid ei saadeta.
+Otsing kontrollib loo nime ja põhiartisti, et mitte esitada teise artisti kaverit.
+Kasutatud teenuse ametlik eelkuulamislink ja Apple Musicu viide kuvatakse koos.
+Esitatakse kuni 30 sekundit. Lehe või profiili vahetamisel esitamine peatub;
+sama loo tavaline pilvesalvestuse järel uuendamine mängijat ei asenda.
+
+Kõik kolm muusikateenuse linki jäävad alles. Mõnel lool või piirkonnas ei pruugi
+ametlik katkend olla saadaval: sel juhul näidatakse ausat teadet. Muusikafaile
+ei kopeerita hoidlasse ega rakenduse võrguühenduseta vahemällu. iTunes API
+teenindab metaandmeid ning mzstatic.com/Apple hostid heli. Teenuse ajutine viga
+või päringulimiit ei katkesta mängu. Kõigi 45 loo reaalset saadavust ei saanud
+siinses piiratud võrgus kontrollida; testid kasutavad kontrollitud teenusevastuseid.

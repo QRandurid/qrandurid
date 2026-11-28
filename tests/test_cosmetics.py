@@ -159,7 +159,7 @@ class CosmeticsTests(unittest.TestCase):
         page = self.page
         page.evaluate('navigator.serviceWorker.ready')
         page.wait_for_function('!!navigator.serviceWorker.controller')
-        cached = page.evaluate("caches.open('qrandurid-release-v20').then(async cache=>(await cache.keys()).map(r=>r.url))")
+        cached = page.evaluate("caches.open('qrandurid-release-v21').then(async cache=>(await cache.keys()).map(r=>r.url))")
         self.assertEqual(len([url for url in cached if '/art/' in url]), 26)
         self.context.set_offline(True)
         page.reload(wait_until='load')
