@@ -35,3 +35,13 @@
 @media(max-width:400px){.mapDirections .btn,.placeCard .miniActions .btn{font-size:10px;padding:10px}.musicServices{gap:5px}.musicServices a{padding:7px;font-size:10px}}
 .qrPlaces{list-style:none;padding:0;text-align:left;max-width:360px;margin:20px auto}.qrPlaces li{padding:12px 14px;border-bottom:1px solid var(--line);font-size:13px;font-weight:700}
 .leaderGate{padding:clamp(24px,6vw,48px) 20px;text-align:center;border:1px solid var(--line);border-radius:18px;background:linear-gradient(145deg,#f0e9ff,#fff);margin-top:12px}.leaderGate h3{font-size:clamp(22px,4vw,30px);line-height:1.2;letter-spacing:-.7px;margin:16px auto;max-width:440px}.leaderGate p{font-size:14px;line-height:1.7;color:var(--muted);max-width:420px;margin:0 auto 24px}.leaderGate .miniActions{justify-content:center;gap:10px}
+
+/* Unopened places use a neutral locked state in both place catalogs. */
+.placeCard.locked,.placeCard.rarity-secret.locked{background:#ededed;color:#666;border:1px solid #d0d0d0;border-top:3px solid #b8b8b8;box-shadow:none;animation:none}
+.placeCard.rarity-secret.locked:before{content:none}
+.placeCard.locked h3,.placeCard.rarity-secret.locked h3{color:#555;text-shadow:none;padding-right:36px}
+.placeCard.locked p,.placeCard.rarity-secret.locked p,.placeCard.locked .placeStatus,.placeCard.locked .xpReward,.placeCard.rarity-secret.locked .xpReward{color:#666;text-shadow:none;filter:none}
+.placeCard.locked .tag,.placeCard.rarity-secret.locked .tag.secret{display:block;margin-right:42px;color:#666;background:transparent;border:0;border-radius:0;box-shadow:none;text-shadow:none;padding:0;line-height:1.6}
+.placeCard.locked .lockIcon{width:34px;height:34px;top:12px;right:12px;display:grid;place-items:center;background:#dedede;border:1px solid #c8c8c8;border-radius:9px;color:#5c5c5c;filter:none}
+.placeCard.locked .btn,.placeCard.rarity-secret.locked .btn{background:#f7f7f7;color:#555;border-color:#c8c8c8}
+.placeCard.locked .btn:hover,.placeCard.rarity-secret.locked .btn:hover{background:#dedede;color:#333;border-color:#aaa}
