@@ -2,7 +2,13 @@
 
 ## Aktiveerimine Supabase’is
 
-Käivita oma projekti SQL Editoris omaniku õigustega järjest:
+Lihtsaim viis: ava hoidlas `supabase/activate-community.sql`, vajuta **Raw** ning
+kopeeri **terve faili sisu** oma projekti SQL Editorisse. See ühendfail sisaldab
+allolevat kolme sammu. Asenda editori varasem sisu täielikult ja käivita kõik koos.
+Faili alguses peab olema `-- QRANDURID: COPY AND RUN THIS ENTIRE FILE`.
+
+Ühendfail luuakse käsuga `python3 tools/build_activation_sql.py`. Ära muuda selle
+üksikuid katkendeid eraldi. Samad algfailid võib omaniku õigustega käivitada ka järjest:
 
 1. `supabase/schema.sql` (olemasolev privaatne kontosalvestus).
 2. `supabase/migrations/20261128_community_qr.sql`.
