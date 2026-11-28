@@ -1,4 +1,4 @@
-"""Urban portrait atlas, theme filters and deterministic visit rewards."""
+"""Tallinn poster sheets, theme filters and deterministic visit rewards."""
 import unittest
 import test_cosmetics as browser_support
 
@@ -25,19 +25,19 @@ class WardrobeTests(unittest.TestCase):
         self.context.close()
         self.assertEqual(self.errors, [])
 
-    def test_original_portrait_atlas_themes_and_owned_filters(self):
+    def test_poster_sheets_themes_and_owned_filters(self):
         page = self.page
         self.assertEqual(page.evaluate('[skins.length,frames.length]'), [32, 24])
-        self.assertEqual(page.locator('#skinsGrid .portraitSprite').count(), 16)
-        dimensions = page.evaluate("""async () => {const image=new Image();image.src='art/urban-portraits.png';await image.decode();return [image.naturalWidth,image.naturalHeight]}""")
+        self.assertEqual(page.locator('#skinsGrid .posterSprite').count(), 32)
+        dimensions = page.evaluate("""async () => {const image=new Image();image.src='art/tallinn-posters-1.png';await image.decode();return [image.naturalWidth,image.naturalHeight]}""")
         self.assertEqual(dimensions[0], dimensions[1])
         self.assertGreaterEqual(dimensions[0], 1024)
-        self.assertEqual(len(set(page.locator('#skinsGrid .portraitSprite').evaluate_all('(els)=>els.map(e=>e.style.backgroundPosition)'))), 16)
+        self.assertEqual(len(set(page.locator('#skinsGrid .posterSprite').evaluate_all('(els)=>els.map(e=>getComputedStyle(e).backgroundImage+e.style.backgroundPosition)'))), 32)
         page.locator('[data-collection=cyber]').click()
         self.assertTrue(page.locator('#skinsGrid button').count() > 0)
-        self.assertTrue(all(t == 'cyber' for t in page.locator('#skinsGrid .collectionLabel').all_text_contents()))
+        self.assertTrue(all(t == 'Tulevik' for t in page.locator('#skinsGrid .collectionLabel').all_text_contents()))
         page.locator('.ownedToggle input').check()
-        self.assertEqual(page.locator('#skinsGrid button').count(), 1)  # Owned Neoonninja.
+        self.assertEqual(page.locator('#skinsGrid button').count(), 1)  # Owned Tallinn tram.
         page.locator('#frameTab').click()
         self.assertEqual(page.locator('#framesGrid button').count(), 0)  # Default frames are street/fantasy.
         self.assertTrue(page.locator('#framesGrid .emptyState').is_visible())
@@ -86,7 +86,7 @@ class WardrobeTests(unittest.TestCase):
         page.locator('.nav button').nth(3).click()
         page.locator('#skinRarity').select_option('SECRET')
         self.assertEqual(page.locator('#skinsGrid button').count(), 1)
-        self.assertIn('NULL Shadow', page.locator('#skinsGrid').inner_text())
+        self.assertIn('Eesti vöökiri', page.locator('#skinsGrid').inner_text())
         page.locator('#frameTab').click()
         page.locator('#frameRarity').select_option('SECRET')
         self.assertEqual(page.locator('#framesGrid button').count(), 1)
@@ -101,8 +101,9 @@ class WardrobeTests(unittest.TestCase):
         self.context.set_offline(True)
         page.reload(wait_until='load')
         page.locator('.nav button').nth(3).click()
-        self.assertEqual(page.locator('#skinsGrid .portraitSprite').count(), 16)
-        self.assertTrue(page.evaluate("async()=>{const image=new Image();image.src='art/urban-portraits.png';await image.decode();return image.naturalWidth>0}"))
+        self.assertEqual(page.locator('#skinsGrid .posterSprite').count(), 32)
+        for sheet in (1, 2):
+            self.assertTrue(page.evaluate("async(sheet)=>{const image=new Image();image.src='art/tallinn-posters-'+sheet+'.png';await image.decode();return image.naturalWidth>0}", sheet))
         page.locator('#frameTab').click()
         page.wait_for_function("[...document.querySelectorAll('#framesGrid img')].every(i=>i.complete&&i.naturalWidth>0)")
         self.assertEqual(page.locator('#framesGrid button').count(), 24)

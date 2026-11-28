@@ -24,3 +24,12 @@
 @keyframes secretCardGlow{0%,100%{box-shadow:0 0 0 1px #303034,0 0 15px #ffffff80,0 8px 23px #0003}50%{box-shadow:0 0 0 1px #77777b,0 0 27px #ffffffd9,0 8px 27px #0004}}
 @keyframes secretMarkerGlow{0%,100%{box-shadow:0 0 8px #fff,0 0 16px #fff9,0 2px 10px #0008}50%{box-shadow:0 0 14px #fff,0 0 27px #fffd,0 2px 10px #0008}}
 @media(prefers-reduced-motion:reduce){.placeCard.rarity-secret,.secretMapMarker{animation:none}}
+
+/* Music services and walking directions remain usable on narrow screens. */
+.musicServices{display:flex;flex-wrap:wrap;gap:7px;width:100%;margin:10px 0}
+.musicServices a{display:inline-flex;align-items:center;padding:8px 10px;border:1px solid var(--line);border-radius:8px;color:var(--purple);background:#f7f5fc;font-size:11px;font-weight:700;text-decoration:none;line-height:1.4}
+.musicServices a:hover{background:#eae4fc;border-color:var(--purple)}
+.musicCard .miniActions{align-items:flex-start;flex-direction:column}.musicServices a:focus-visible{outline:3px solid var(--purple);outline-offset:3px}
+.mapToolbar{display:flex;flex-wrap:wrap;gap:12px;align-items:center;margin:14px 0}.mapToolbar span{font-size:12px;color:var(--muted);line-height:1.6}
+.mapDirections{padding:14px;border:1px solid var(--line);border-radius:12px;margin:12px 0;background:#f7f5fc}.mapDirections>span{font-size:13px;line-height:1.6}.mapDirections .miniActions{margin-bottom:0}
+@media(max-width:400px){.mapDirections .btn,.placeCard .miniActions .btn{font-size:10px;padding:10px}.musicServices{gap:5px}.musicServices a{padding:7px;font-size:10px}}

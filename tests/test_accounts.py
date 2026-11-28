@@ -193,6 +193,36 @@ class AccountsTests(unittest.TestCase):
         self.assertNotIn('wrong-password', storage)
         self.assertNotIn('new-test-password-987', storage)
 
+    def test_signup_errors_explain_provider_failure_without_exposing_response(self):
+        page = self.page
+        cases = [
+            ('email_address_not_authorized', 403, 'SMTP-teenuse'),
+            ('over_email_send_rate_limit', 429, 'limiit on täis'),
+            ('signup_disabled', 403, 'välja lülitatud'),
+            ('weak_password', 422, 'tugevam parool'),
+            ('unexpected_failure', 500, 'Auth logisid'),
+            ('new_provider_error', 400, 'Veakood: new_provider_error'),
+        ]
+        for code, status, expected in cases:
+            with self.subTest(code=code):
+                page.evaluate("Accounts.setMode('signup')")
+                self.context.route('https://project.test/auth/v1/signup*',
+                    lambda route, request, code=code, status=status: route.fulfill(
+                        status=status, content_type='application/json',
+                        headers={'access-control-allow-origin': '*',
+                                 'access-control-expose-headers': 'x-supabase-api-version',
+                                 'x-supabase-api-version': '2024-01-01'},
+                        body=json.dumps({'code': code, 'msg': 'private-provider-detail'})))
+                page.locator('[name=email]').fill('new@example.test')
+                page.locator('[name=password]').fill('new-test-password-987')
+                page.locator('#accountForm [type=submit]').click()
+                page.wait_for_function('!Accounts.busy && !!Accounts.message')
+                self.assertIn(expected, page.locator('#accountMessage').inner_text())
+                self.assertNotIn('private-provider-detail', page.locator('#accountMessage').inner_text())
+                self.assertEqual(page.locator('[name=password]').input_value(), '')
+                self.assertIsNone(page.evaluate('Accounts.user'))
+                self.context.unroute('https://project.test/auth/v1/signup*')
+
     def test_explicit_guest_import_and_retry_after_write_failure(self):
         page = self.page
         page.evaluate("scanPlace('solaris');closeSheet()")

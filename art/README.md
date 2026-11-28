@@ -1,16 +1,21 @@
 # Game artwork
 
-`urban-portraits.png` is original generated artwork for QRändurid. It is an equal
-4 × 4 portrait atlas. The tile-to-skin mapping is `portraitIds` in `cosmetics.js`;
-tiles are displayed with CSS background positioning so the original image stays
-intact. Sixteen tiles supply eight refreshed existing skins and eight new skins.
-The current edition uses sculpted 3D urban mascots with helmets, masks and animal
-characters, replacing the previous anime portraits. Tile order and skin IDs stay
-the same so existing inventories and equipped characters retain their identity.
+The current **Tallinna lood** edition uses two original generated illustration
+sheets, `tallinn-posters-1.png` and `tallinn-posters-2.png`. Each sheet is an equal
+4 × 4 grid. Their style follows flat Baltic travel-poster graphics: cream paper,
+ink blue, brick red, and simplified architectural silhouettes. These are raster
+illustrations in a vector-like style, not SVGs or commissioned human artwork.
 
-`s1.svg`–`s24.svg` are the original vector portraits, retained for compatibility.
-`f1.svg`–`f24.svg` are original transparent vector profile frames. Their metadata,
-themes and deterministic visit requirements are defined in `cosmetics.js`.
+Skin IDs s1–s16 map in row-major order to sheet 1, and s17–s32 to sheet 2.
+`skinArt` in `cosmetics.js` selects the sheet and CSS crop. Subjects include
+Kalamaja timber houses, a Tallinn tram, Old Thomas, Pirita convent, the song
+festival arch, limestone cliffs, cornflowers and Estonian textile patterns.
+All IDs, ownership, rarities and visit rewards remain stable.
 
-The service worker preloads all required art for offline play. When adding new
-assets, update its app-shell list and cache version together with the catalog.
+`urban-portraits.png` and `s1.svg`–`s24.svg` are previous
+editions, retained for reference but not loaded by the current skin renderer
+or precache. `f1.svg`–`f24.svg` remain the independent transparent frame art,
+with the local frame accents in `cosmetics.css`.
+
+The service worker preloads both current sheets and all 24 frames. Update its
+app-shell list and cache version when changing the current artwork.

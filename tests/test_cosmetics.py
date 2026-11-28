@@ -62,7 +62,7 @@ class CosmeticsTests(unittest.TestCase):
         self.assertEqual(page.locator('#skinsGrid button').count(), 32)
         page.wait_for_function("[...document.querySelectorAll('#skinsGrid img')].every(i=>i.complete&&i.naturalWidth>0)")
         self.assertEqual(page.locator('#skinsGrid .skinArt').count(), 32)
-        page.locator('#skinSearch').fill('draakon')
+        page.locator('#skinSearch').fill('jüriöö')
         self.assertEqual(page.locator('#skinsGrid button').count(), 1)
         page.locator('#skinSearch').fill('')
         page.locator('#skinTab').focus()
@@ -82,11 +82,11 @@ class CosmeticsTests(unittest.TestCase):
     def test_frame_selection_removal_and_profile_persistence(self):
         page = self.page
         page.locator('#frameTab').click()
-        page.locator('#framesGrid [aria-label="Metsik aed"]').click()
+        page.locator('#framesGrid [aria-label="Kadrioru aed"]').click()
         page.locator('#sheetContent .btn').click()
         self.assertEqual(page.evaluate('state.equippedFrame'), 'f2')
         page.locator('#skinTab').click()
-        page.locator('#skinsGrid [aria-label="Linnaseikleja"]').click()
+        page.locator('#skinsGrid [aria-label="Vanalinna siluett"]').click()
         page.locator('#sheetContent .btn').click()
         self.assertEqual(page.evaluate('state.equippedSkin'), 's1')
         self.assertEqual(page.evaluate('state.equippedFrame'), 'f2')
@@ -106,13 +106,13 @@ class CosmeticsTests(unittest.TestCase):
 
     def test_locked_previews_do_not_equip_or_unlock(self):
         page = self.page
-        page.locator('#skinsGrid [aria-label="Tallinna draakon — lukus"]').click()
-        self.assertIn('Tallinna draakon', page.locator('#sheetContent h2').inner_text())
+        page.locator('#skinsGrid [aria-label="Jüriöö tuli — lukus"]').click()
+        self.assertIn('Jüriöö tuli', page.locator('#sheetContent h2').inner_text())
         self.assertEqual(page.locator('#sheetContent .btn').count(), 0)
         self.assertEqual(page.evaluate('state.equippedSkin'), 's5')
         page.keyboard.press('Escape')
         page.locator('#frameTab').click()
-        page.locator('#framesGrid [aria-label="Draakonivalve — lukus"]').click()
+        page.locator('#framesGrid [aria-label="Vanalinna müür — lukus"]').click()
         self.assertTrue(page.locator('#sheetContent .frameArt').get_attribute('src').endswith('f10.svg'))
         self.assertEqual(page.locator('#sheetContent .btn').count(), 0)
         page.evaluate("equipFrame('f10');equipSkin('s22')")
@@ -129,7 +129,7 @@ class CosmeticsTests(unittest.TestCase):
         self.assertFalse(first['duplicate'])
         self.assertEqual(first['item']['id'], 'f12')
         self.assertEqual(page.locator('#sheetContent .frameArt').count(), 1)
-        self.assertIn('Fööniksileek', page.locator('#sheetContent h2').inner_text())
+        self.assertIn('Jüriöö tuli', page.locator('#sheetContent h2').inner_text())
         before = page.evaluate('state.totalXp')
         second = page.evaluate(script)
         self.assertTrue(second['duplicate'])
@@ -137,7 +137,7 @@ class CosmeticsTests(unittest.TestCase):
         self.assertEqual(page.evaluate("state.frames.filter(id=>id==='f12').length"), 1)
         page.keyboard.press('Escape')
         page.locator('#frameTab').click()
-        page.locator('#framesGrid [aria-label="Fööniksileek"]').click()
+        page.locator('#framesGrid [aria-label="Jüriöö tuli"]').click()
         page.locator('#sheetContent .btn').click()
         self.assertEqual(page.evaluate('state.equippedFrame'), 'f12')
 
@@ -197,8 +197,8 @@ class CosmeticsTests(unittest.TestCase):
         page = self.page
         page.evaluate('navigator.serviceWorker.ready')
         page.wait_for_function('!!navigator.serviceWorker.controller')
-        cached = page.evaluate("caches.open('qrandurid-demo-social-v13-mascot-skins').then(async cache=>(await cache.keys()).map(r=>r.url))")
-        self.assertEqual(len([url for url in cached if '/art/' in url]), 49)
+        cached = page.evaluate("caches.open('qrandurid-demo-social-v16-tallinn-posters').then(async cache=>(await cache.keys()).map(r=>r.url))")
+        self.assertEqual(len([url for url in cached if '/art/' in url]), 26)
         self.context.set_offline(True)
         page.reload(wait_until='load')
         page.locator('.nav button').nth(3).click()

@@ -91,6 +91,30 @@ window.Accounts = {
     }
   },
   setMode(mode) { this.mode = mode; this.message = ''; this.view = ''; this.render(); },
+  authErrorMessage(error, mode) {
+    const messages = {
+      over_email_send_rate_limit: 'Kinnituskirjade saatmise limiit on täis. Proovi hiljem uuesti.',
+      over_request_rate_limit: 'Liiga palju katseid. Oota veidi ja proovi uuesti.',
+      email_address_not_authorized: 'Kinnituskirja ei saa sellele aadressile saata. Saidi haldaja peab seadistama Supabase’is oma SMTP-teenuse.',
+      signup_disabled: 'Uute kontode loomine on praegu välja lülitatud. Võta ühendust saidi haldajaga.',
+      email_provider_disabled: 'E-postiga kontod pole praegu lubatud. Võta ühendust saidi haldajaga.',
+      email_address_invalid: 'Kontrolli e-posti aadressi. See aadress ei ole lubatud.',
+      weak_password: 'Vali tugevam parool: vähemalt 10 tähemärki ning eri tüüpi märgid.',
+      captcha_failed: 'Turvakontroll ebaõnnestus. Proovi uuesti; korduva vea korral võta ühendust saidi haldajaga.',
+      email_not_confirmed: 'Kinnita esmalt oma e-posti aadress. Vaata ka rämpsposti.'
+    };
+    if (messages[error?.code]) return messages[error.code];
+    if (error?.status >= 500) return 'Kontoteenuses tekkis serveriviga. Proovi hiljem uuesti; korduva vea korral peab saidi haldaja kontrollima Supabase’i Auth logisid ja e-posti saatmise seadeid.';
+    if (error?.name === 'AuthRetryableFetchError' || error?.name === 'TypeError' || error?.name === 'TimeoutError' || error?.name === 'AbortError') {
+      return 'Kontoteenusega ei saadud ühendust. Kontrolli võrguühendust ja proovi uuesti.';
+    }
+    if (error?.status === 429) return messages.over_request_rate_limit;
+    const fallback = mode === 'signin' ? 'Sisselogimine ei õnnestunud. Kontrolli e-posti, parooli ja konto kinnitust.'
+      : 'Toiming ei õnnestunud. Kontrolli andmeid ja võrguühendust ning proovi uuesti.';
+    // Show only a bounded provider code, never raw responses or submitted data.
+    const code = typeof error?.code === 'string' && /^[a-z][a-z0-9_]{0,63}$/.test(error.code) ? error.code : null;
+    return code ? `${fallback} Veakood: ${code}.` : fallback;
+  },
   async submit(event) {
     event.preventDefault();
     if (this.busy || !this.client) return;
@@ -112,9 +136,8 @@ window.Accounts = {
       else if (mode === 'signup' && !result.data.session) this.message = 'Vaata oma e-posti ja kinnita konto. Seejärel logi sisse.';
       else if (mode === 'password') { this.recovering = false; this.view = ''; this.message = 'Uus parool on salvestatud.'; }
       else { await this.restore(result.data.session); }
-    } catch (_) {
-      this.message = mode === 'signin' ? 'Sisselogimine ei õnnestunud. Kontrolli e-posti, parooli ja konto kinnitust.'
-        : 'Toiming ei õnnestunud. Kontrolli andmeid ja võrguühendust ning proovi uuesti.';
+    } catch (error) {
+      this.message = this.authErrorMessage(error, mode);
     } finally {
       if (form.elements.password) form.elements.password.value = '';
       this.busy = false; this.render();

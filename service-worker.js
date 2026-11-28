@@ -1,6 +1,6 @@
-const CACHE_NAME = 'qrandurid-demo-social-v13-mascot-skins';
+const CACHE_NAME = 'qrandurid-demo-social-v16-tallinn-posters';
 const CACHE_PREFIX = 'qrandurid-demo-social-';
-const APP_SHELL = ['./', './index.html', './styles.css', './favicon.svg', './manifest.json', './icons/icon-192.png', './icons/icon-512.png', './icons/apple-touch-icon.png', './cosmetics.js', './cosmetics.css', './art/urban-portraits.png', './places.js', './progress.js', './account.css', './account.js', './account-config.js', './vendor/supabase-2.118.0.js', ...Array.from({length:24},(_,i)=>`./art/s${i+1}.svg`), ...Array.from({length:24},(_,i)=>`./art/f${i+1}.svg`)];
+const APP_SHELL = ['./', './index.html', './styles.css', './favicon.svg', './manifest.json', './icons/icon-192.png', './icons/icon-512.png', './icons/apple-touch-icon.png', './cosmetics.js', './cosmetics.css', './art/tallinn-posters-1.png', './art/tallinn-posters-2.png', './features.js', './vendor/leaflet/leaflet.js', './vendor/leaflet/leaflet.css', './vendor/leaflet/images/marker-icon.png', './vendor/leaflet/images/marker-icon-2x.png', './vendor/leaflet/images/marker-shadow.png', './vendor/leaflet/images/layers.png', './vendor/leaflet/images/layers-2x.png', './places.js', './progress.js', './account.css', './account.js', './account-config.js', './vendor/supabase-2.118.0.js', ...Array.from({length:24},(_,i)=>`./art/f${i+1}.svg`)];
 self.addEventListener('install', event => {
   event.waitUntil(caches.open(CACHE_NAME).then(cache => cache.addAll(APP_SHELL)).then(() => self.skipWaiting()));
 });
