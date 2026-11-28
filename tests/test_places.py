@@ -48,7 +48,7 @@ class PlaceTests(unittest.TestCase):
         card = page.locator('#discoverGrid .rarity-secret')
         self.assertEqual(card.count(), 1)
         self.assertIn('TAMMSAARE PARK', card.inner_text())
-        self.assertEqual(card.evaluate('(el)=>getComputedStyle(el).backgroundColor'), 'rgb(43, 41, 49)')
+        self.assertEqual(card.evaluate('(el)=>getComputedStyle(el).backgroundColor'), 'rgb(237, 237, 237)')
         self.assertTrue(card.locator('.lockIcon').is_visible())
         self.assertIn('LUKUS', card.locator('.tag').inner_text())
         self.assertEqual(card.evaluate('(el)=>getComputedStyle(el).animationName'), 'none')
