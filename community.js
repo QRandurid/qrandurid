@@ -2,9 +2,12 @@
 window.Community = {
   rows: [], status: 'loading', busy: false, pending: null, request: 0,
   async refresh() {
+    const request = ++this.request;
+    if (!window.Accounts?.user) {
+      this.status = 'guest'; this.rows = []; this.render(); return;
+    }
     const client = window.Accounts?.client;
     if (!client) { this.status = 'unavailable'; this.rows = []; this.render(); return; }
-    const request = ++this.request;
     this.status = 'loading'; this.render();
     try {
       const { data, error } = await client.rpc('qrandurid_leaderboard');
@@ -28,6 +31,12 @@ window.Community = {
   render() {
     const list = document.getElementById('leaderList');
     if (!list) return;
+    const guest = !window.Accounts?.user;
+    document.getElementById('leaderAccountDetails').hidden = guest;
+    if (guest) {
+      list.innerHTML = `<section class="leaderGate" aria-labelledby="leaderGateTitle"><span class="tag rare">LIITU MÄNGIJATEGA</span><h3 id="leaderGateTitle">Edetabeli nägemiseks loo konto</h3><p>Loo tasuta konto või logi sisse, et näha päris mängijate tulemusi ja lisada edetabelisse enda oma.</p><div class="miniActions"><button id="leaderCreateAccount" class="btn primary" onclick="Community.openAccount('signup')">LOO KONTO</button><button class="btn" onclick="Community.openAccount('signin')">MUL ON JUBA KONTO</button></div></section>`;
+      return;
+    }
     const messages = {
       loading: 'Laen mängijate edetabelit…',
       unavailable: 'Edetabel vajab ühendust kontoteenusega.',
@@ -51,6 +60,12 @@ window.Community = {
         if (row) showPlayer({ ...row, level: Math.floor(row.totalXp / 500) + 1 });
       });
     }
+  },
+  openAccount(mode) {
+    closeSheet();
+    navTo('profileSec', document.querySelector('.nav button:last-child'));
+    window.Accounts?.setMode(mode === 'signup' ? 'signup' : 'signin');
+    document.querySelector('#accountForm [name=email]')?.focus({ preventScroll: true });
   },
   tokenFromUrl(value) {
     try {

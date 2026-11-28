@@ -19,6 +19,8 @@ class CommunityTests(unittest.TestCase):
         self.spent_by = None
         self.grants = 0
         self.rpc_calls = 0
+        self.leaderboard_calls = 0
+        self.leaderboard_override = None
         self.awards = self.page.evaluate("Object.keys(places).filter(id=>id!=='oldtown').slice(0,5)")
         self.context.route('https://project.test/rest/v1/rpc/**', self.rpc)
 
@@ -32,6 +34,9 @@ class CommunityTests(unittest.TestCase):
         token = route.request.headers.get('authorization', '').removeprefix('Bearer ')
         user = self.provider.tokens.get(token)
         if endpoint == 'qrandurid_leaderboard':
+            self.leaderboard_calls += 1
+            if self.leaderboard_override is not None:
+                respond(self.leaderboard_override); return
             respond([dict(user_id=uid, username=row['progress']['username'], total_xp=row['progress']['totalXp'],
                           cards=len(row['progress']['scanned']), skin=row['progress']['equippedSkin'],
                           frame=row['progress']['equippedFrame'], song=row['progress']['equippedSong'])
@@ -69,6 +74,8 @@ class CommunityTests(unittest.TestCase):
 
     def test_empty_or_failed_leaderboard_never_fills_with_bots(self):
         page = self.page
+        self.leaderboard_override = []
+        self.login(page)
         page.locator('.nav button').nth(1).click()
         page.wait_for_function("Community.status==='ready'")
         self.assertEqual(page.locator('.leaderRow').count(), 0)
@@ -77,6 +84,40 @@ class CommunityTests(unittest.TestCase):
         page.evaluate('Community.refresh()')
         self.assertEqual(page.locator('.leaderRow').count(), 0)
         self.assertIn('ei saanud laadida', page.locator('#leaderList').inner_text())
+
+    def test_guest_can_open_signup_directly_from_leaderboard(self):
+        page = self.page
+        before = page.evaluate('JSON.stringify(state)')
+        page.locator('.nav button').nth(1).click()
+        self.assertTrue(page.locator('#leaderGateTitle').is_visible())
+        self.assertIn('loo konto', page.locator('#leaderGateTitle').inner_text())
+        self.assertTrue(page.locator('#leaderAccountDetails').is_hidden())
+        self.assertEqual(self.leaderboard_calls, 0)
+        self.assertEqual(page.locator('.leaderRow').count(), 0)
+        for width in (320, 390, 1280):
+            page.set_viewport_size({'width': width, 'height': 900})
+            self.assertTrue(page.evaluate('document.documentElement.scrollWidth<=innerWidth'))
+        page.locator('#leaderCreateAccount').click()
+        self.assertTrue(page.locator('#profileSec').is_visible())
+        self.assertEqual(page.locator('#accountForm [type=submit]').inner_text(), 'LOO KONTO')
+        self.assertEqual(page.locator('#accountForm [name=password]').get_attribute('autocomplete'), 'new-password')
+        self.assertTrue(page.locator('#accountForm [name=email]').evaluate('(el)=>el===document.activeElement'))
+        self.assertEqual(page.evaluate('JSON.stringify(state)'), before)
+
+    def test_existing_account_link_and_logout_restore_guest_gate(self):
+        page = self.page
+        page.locator('.nav button').nth(1).click()
+        page.get_by_role('button', name='MUL ON JUBA KONTO').click()
+        self.assertEqual(page.locator('#accountForm [type=submit]').inner_text(), 'LOGI SISSE')
+        self.login(page)
+        page.locator('.nav button').nth(1).click()
+        page.wait_for_function("Community.status==='ready'")
+        self.assertEqual(page.locator('#leaderGateTitle').count(), 0)
+        self.assertEqual(page.locator('.leaderRow').count(), 1)
+        page.evaluate('Accounts.logout()')
+        self.assertTrue(page.locator('#leaderGateTitle').is_visible())
+        self.assertEqual(page.locator('.leaderRow').count(), 0)
+        self.assertEqual(page.evaluate('Community.rows.length'), 0)
 
     def test_voucher_requires_login_then_grants_once_across_two_accounts(self):
         page = self.page
