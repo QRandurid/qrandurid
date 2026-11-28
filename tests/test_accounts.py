@@ -317,7 +317,8 @@ class AccountsTests(unittest.TestCase):
         page.locator('#placeSearch').fill('ülemiste')
         self.assertEqual(page.locator('#discoverGrid button').count(), 1)
         page.locator('#discoverGrid button').click()
-        self.assertTrue(page.evaluate("state.scanned.includes('ulemiste')"))
+        self.assertFalse(page.evaluate("state.scanned.includes('ulemiste')"))
+        self.assertEqual(page.evaluate("activePlace"), "ulemiste")
         result = page.evaluate("""() => {const a=normalizeProgress(defaults),b=normalizeProgress(defaults);
           a.scanned.push('solaris');a.claimed.push('solaris');a.totalXp+=places.solaris.xp;
           b.scanned.push('rotermann');b.claimed.push('rotermann');b.totalXp+=places.rotermann.xp;

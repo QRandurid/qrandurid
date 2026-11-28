@@ -21,7 +21,7 @@ Kuni avalik konfiguratsioon puudub, ütleb profiilivaade ausalt, et pilvesalvest
 - Muudatused salvestatakse kõigepealt seadmesse kasutaja ID alusel ning seejärel automaatselt pilve. Võrguühenduse taastudes proovitakse uuesti; profiilis on ka käsitsi kordamise nupp.
 - Väljalogimisel taastatakse eraldi külalismäng. Konto kohalik puhver ei lähe järgmise konto ega külalise salvestusse.
 - Samaaegsete seadmete korral kasutatakse versiooniga tingimuslikke kirjutusi ja konflikti korral uut lugemist. Kogutud esemete ja külastuste loendid ühendatakse. XP säilitab suurema kogusumma ning lisab teises harus puuduvate külastuste XP. Sama koha XP-d ei liideta kaks korda. Eraldi seadmetes saadud duplikaatpreemiate XP-d ei summeerita; nädalapunktidest jääb suurem väärtus. Nimi ja valitud kujundus tulevad ootel kohaliku muudatuse korral sellest seadmest, muidu pilvest.
-- Mäng on jätkuvalt kliendipoolne demo: pilvesalvestus ei muuda XP-d petmiskindlaks ega loo päris avalikku edetabelit. Tootmiskõlblik võistluslik punktiarvestus vajab serveripoolset sündmuste kontrolli.
+- Avalik edetabel näitab päris kontode pilve salvestatud kasutajanime, kogutud XP-d ja profiili kujundust. E-posti, autentimisandmeid ega täielikku salvestust ei avaldata. See nõuab faili `supabase/migrations/20261128_community_qr.sql` rakendamist. XP ise pärineb endiselt kliendipoolsest mängust; võistluslik petmiskindlus vajaks eraldi serveripoolset punktiarvestust. Ühekordsete QR-koodide kulutamist kontrollib juba andmebaas.
 - Rakenduse enda kood ei salvesta paroole. Supabase'i ametlik klient haldab sessioonitokeneid ja nende uuendamist. Teenusekonto salajasi võtmeid ei kasutata.
 
 ## Kontrollid
@@ -29,3 +29,5 @@ Kuni avalik konfiguratsioon puudub, ütleb profiilivaade ausalt, et pilvesalvest
 `PYTHONDONTWRITEBYTECODE=1 python3 -m unittest discover -s tests -v`
 
 Vajalikud on Python Playwright ja Chromium. Testid käivitavad kohaliku HTTP-serveri. Konto testides asendatakse Supabase'i HTTP-teenus kontrollitud testvastustega; need ei tõenda päris e-kirjade saatmist ega tegeliku projekti RLS-poliitikat. Viimased tuleb pärast projekti ühendamist kontrollida kahe päris testkontoga.
+
+Edetabeli ja 30 ühekordse QR-koodi seadistus: [community-qr.md](community-qr.md).

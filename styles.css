@@ -33,3 +33,4 @@
 .mapToolbar{display:flex;flex-wrap:wrap;gap:12px;align-items:center;margin:14px 0}.mapToolbar span{font-size:12px;color:var(--muted);line-height:1.6}
 .mapDirections{padding:14px;border:1px solid var(--line);border-radius:12px;margin:12px 0;background:#f7f5fc}.mapDirections>span{font-size:13px;line-height:1.6}.mapDirections .miniActions{margin-bottom:0}
 @media(max-width:400px){.mapDirections .btn,.placeCard .miniActions .btn{font-size:10px;padding:10px}.musicServices{gap:5px}.musicServices a{padding:7px;font-size:10px}}
+.qrPlaces{list-style:none;padding:0;text-align:left;max-width:360px;margin:20px auto}.qrPlaces li{padding:12px 14px;border-bottom:1px solid var(--line);font-size:13px;font-weight:700}

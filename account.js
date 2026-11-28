@@ -46,8 +46,8 @@ window.Accounts = {
     this.apply(cached || defaults);
     if (next) {
       try { await this.sync(generation); }
-      finally { if (generation === this.generation) { this.loading = false; this.render(); } }
-    }
+      finally { if (generation === this.generation) { this.loading = false; this.render(); window.dispatchEvent(new Event('accountchange')); } }
+    } else { window.dispatchEvent(new Event('accountchange')); }
   },
   async sync(generation = this.generation) {
     if (!this.user || !this.client || this.syncing) return;
@@ -77,6 +77,7 @@ window.Accounts = {
         this.freshAccount = false;
         this.status = 'Pilve salvestatud ✓';
         this.apply(result.data.progress);
+        if (document.getElementById('leaderSec').classList.contains('active')) window.Community?.refresh();
         return;
       }
       throw new Error('concurrent_update');

@@ -53,6 +53,8 @@ class PlaceTests(unittest.TestCase):
         page.emulate_media(reduced_motion='reduce')
         self.assertEqual(card.evaluate('(el)=>getComputedStyle(el).animationName'), 'none')
         card.locator('button').click()
+        self.assertFalse(page.evaluate("state.scanned.includes('tammsaare')"))
+        page.evaluate("scanPlace('tammsaare');closeSheet()")
         page.keyboard.press('Escape')
         self.assertEqual(page.evaluate("state.scanned.filter(id=>id==='tammsaare').length"), 1)
         self.assertEqual(page.locator('#placeCards .rarity-secret').count(), 1)

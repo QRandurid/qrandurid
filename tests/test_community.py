@@ -1,0 +1,119 @@
+"""Browser/SDK contracts; real PostgreSQL rules are tested separately."""
+import copy
+import json
+from urllib.parse import urlparse
+import unittest
+import test_accounts as account_support
+
+
+class CommunityTests(unittest.TestCase):
+    setUpClass = classmethod(account_support.AccountsTests.setUpClass.__func__)
+    tearDownClass = classmethod(account_support.AccountsTests.tearDownClass.__func__)
+    device = account_support.AccountsTests.device
+    login = account_support.AccountsTests.login
+    tearDown = account_support.AccountsTests.tearDown
+
+    def setUp(self):
+        account_support.AccountsTests.setUp(self)
+        self.token = 'd' * 64
+        self.spent_by = None
+        self.grants = 0
+        self.rpc_calls = 0
+        self.awards = self.page.evaluate("Object.keys(places).filter(id=>id!=='oldtown').slice(0,5)")
+        self.context.route('https://project.test/rest/v1/rpc/**', self.rpc)
+
+    def rpc(self, route):
+        endpoint = urlparse(route.request.url).path.rsplit('/', 1)[-1]
+        headers = {'access-control-allow-origin': '*', 'access-control-allow-headers': '*'}
+        def respond(value, status=200):
+            route.fulfill(status=status, content_type='application/json', headers=headers, body=json.dumps(value))
+        if route.request.method == 'OPTIONS':
+            respond({}); return
+        token = route.request.headers.get('authorization', '').removeprefix('Bearer ')
+        user = self.provider.tokens.get(token)
+        if endpoint == 'qrandurid_leaderboard':
+            respond([dict(user_id=uid, username=row['progress']['username'], total_xp=row['progress']['totalXp'],
+                          cards=len(row['progress']['scanned']), skin=row['progress']['equippedSkin'],
+                          frame=row['progress']['equippedFrame'], song=row['progress']['equippedSong'])
+                     for uid, row in self.provider.rows.items()])
+        elif endpoint == 'qrandurid_redeem_qr':
+            self.rpc_calls += 1
+            if not user:
+                respond({'message': 'QR_LOGIN_REQUIRED'}, 401); return
+            if route.request.post_data_json.get('token') != self.token:
+                respond({'message': 'QR_INVALID'}, 400); return
+            if self.spent_by and self.spent_by != user:
+                respond({'message': 'QR_ALREADY_USED'}, 400); return
+            replayed = self.spent_by == user
+            self.spent_by = user
+            row = self.provider.rows[user]
+            if not replayed:
+                self.grants += 1
+                row['progress']['scanned'] = list(dict.fromkeys(row['progress']['scanned'] + self.awards))
+                row['version'] += 1
+            respond(dict(places=self.awards, progress=copy.deepcopy(row['progress']), replayed=replayed))
+        else:respond({}, 404)
+
+    def test_leaderboard_uses_only_server_accounts_and_escapes_names(self):
+        self.login(self.page)
+        self.page.evaluate("state.username='<img src=x>';save()")
+        self.page.wait_for_function('!Accounts.syncing && !Accounts.read(Accounts.storageKey()+":pending")')
+        self.page.locator('.nav button').nth(1).click()
+        self.page.wait_for_function("Community.status==='ready'")
+        self.assertEqual(self.page.locator('.leaderRow').count(), 1)
+        self.assertIn('<img src=x>', self.page.locator('.leaderName').inner_text())
+        self.assertEqual(self.page.locator('.leaderName img').count(), 0)
+        self.assertEqual(self.page.locator('.leaderRow.me').count(), 1)
+        self.page.locator('.leaderRow').click()
+        self.assertTrue(self.page.locator('#sheetContent .frameArt').get_attribute('src').endswith('f1.svg'))
+
+    def test_empty_or_failed_leaderboard_never_fills_with_bots(self):
+        page = self.page
+        page.locator('.nav button').nth(1).click()
+        page.wait_for_function("Community.status==='ready'")
+        self.assertEqual(page.locator('.leaderRow').count(), 0)
+        self.assertIn('pole veel mängijaid', page.locator('#leaderList').inner_text())
+        self.context.route('**/rpc/qrandurid_leaderboard', lambda route: route.abort())
+        page.evaluate('Community.refresh()')
+        self.assertEqual(page.locator('.leaderRow').count(), 0)
+        self.assertIn('ei saanud laadida', page.locator('#leaderList').inner_text())
+
+    def test_voucher_requires_login_then_grants_once_across_two_accounts(self):
+        page = self.page
+        page.evaluate('(token)=>Community.offer(token)', self.token)
+        self.assertEqual(self.rpc_calls, 0)
+        self.assertIn('LOGI SISSE', page.locator('#redeemQrBtn').inner_text())
+        page.locator('#redeemQrBtn').click()
+        self.login(page)
+        page.wait_for_selector('#redeemQrBtn')
+        page.locator('#redeemQrBtn').click()
+        page.wait_for_function('Community.pending===null && !Community.busy')
+        self.assertEqual(page.locator('.qrPlaces li').count(), 5)
+        self.assertEqual(page.evaluate('state.claimed.length'), 0)
+        self.assertEqual(page.evaluate('state.totalXp'), 860)
+        self.assertTrue(page.evaluate('(ids)=>ids.every(id=>state.scanned.includes(id))', self.awards))
+        page.evaluate('(token)=>Community.offer(token)', self.token)
+        page.wait_for_function('!Accounts.syncing')
+        page.locator('#redeemQrBtn').click()
+        page.wait_for_function('Community.pending===null && !Community.busy')
+        self.assertEqual(self.grants, 1)
+        self.assertIn('Taastasime algse tulemuse', page.locator('#sheetContent').inner_text())
+        context, second = self.device()
+        context.route('https://project.test/rest/v1/rpc/**', self.rpc)
+        self.login(second, 'two@example.test', 'test-password-456')
+        second.evaluate('(token)=>Community.offer(token)', self.token)
+        second.locator('#redeemQrBtn').click()
+        second.wait_for_function('!Community.busy')
+        self.assertIn('juba kasutatud', second.locator('#qrMessage').inner_text())
+        self.assertFalse(second.evaluate('(id)=>state.scanned.includes(id)', self.awards[0]))
+        self.assertEqual(self.grants, 1)
+
+    def test_scanner_rejects_foreign_old_or_malformed_codes(self):
+        url = 'https://qrandurid.github.io/qrandurid/#redeem=' + self.token
+        self.assertEqual(self.page.evaluate('(url)=>validGameQr(url)', url), self.token)
+        for invalid in [url.replace('qrandurid.github.io', 'evil.test'),
+                        url.replace('/qrandurid/', '/other/'),
+                        url.replace('https:', 'http:'),
+                        'https://qrandurid.github.io/qrandurid/?place=oldtown',
+                        url[:-5]]:
+            self.assertIsNone(self.page.evaluate('(url)=>validGameQr(url)', invalid))
