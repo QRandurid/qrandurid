@@ -45,12 +45,15 @@ class DatabaseTests(unittest.TestCase):
         cls.release_migration = (root / 'supabase/migrations/20261128_production.sql').read_text()
         cls.connection.execute(cls.release_migration)
         cls.connection.execute(cls.release_migration)
+        cls.reset_sql = (root / 'supabase/admin/reset-launch-20261129.sql').read_text()
 
     @classmethod
     def tearDownClass(cls):
         cls.connection.close()
 
     def setUp(self):
+        if self.connection.execute("select to_regclass('qrandurid_admin.operations')").fetchone()[0]:
+            self.connection.execute('truncate qrandurid_admin.progress_backups, qrandurid_admin.operations')
         self.connection.execute('truncate public.qrandurid_qr_codes, public.qrandurid_progress, auth.users cascade')
         self.one, self.two = uuid.uuid4(), uuid.uuid4()
         for user in [self.one, self.two]:
@@ -300,3 +303,116 @@ class DatabaseTests(unittest.TestCase):
         self.assertEqual(before, after)
         with self.assertRaisesRegex(self.psycopg.Error,'QR_ALREADY_USED'):
             self.rpc(self.two)
+
+
+    def launch_reset(self):
+        cursor = self.connection.execute(self.reset_sql)
+        result = None
+        while True:
+            if cursor.description and [column.name for column in cursor.description] == ['players_reset','already_applied']:
+                result = cursor.fetchone()
+            if not cursor.nextset():
+                break
+        self.assertIsNotNone(result)
+        return result
+
+    def prepare_launch_reset(self):
+        self.rpc(self.one)
+        for user,name,muted in [(self.one,'Esimene mängija',True),(self.two,'Teine mängija',False)]:
+            progress = dict(username=name, totalXp=4000, weeklyXp=800, scanned=['oldtown','viru'],
+                            claimed=['oldtown'], skins=['s1','s5','s32'], frames=['f1','f2','f24'],
+                            songs=['m1','m45'], equippedSkin='s32',equippedFrame='f24',equippedSong='m45',musicMuted=muted)
+            self.connection.execute('insert into public.qrandurid_progress(user_id,progress) values (%s,%s::jsonb) '
+                                    'on conflict(user_id) do update set progress=excluded.progress', (user,json.dumps(progress)))
+            self.connection.execute('insert into auth.sessions(id,user_id) values (%s,%s)', (uuid.uuid4(),user))
+        return dict(self.connection.execute('select user_id,progress from public.qrandurid_progress'))
+
+    def test_launch_reset_preserves_accounts_sessions_preferences_and_spent_qr(self):
+        before = self.prepare_launch_reset()
+        accounts = self.connection.execute('select * from auth.users order by id').fetchall()
+        sessions = self.connection.execute('select * from auth.sessions order by id').fetchall()
+        codes = self.connection.execute('select * from public.qrandurid_qr_codes order by token_hash').fetchall()
+        versions = dict(self.connection.execute('select user_id,version from public.qrandurid_progress'))
+        self.assertEqual(self.launch_reset(), (2,False))
+        for user,progress,version in self.connection.execute('select user_id,progress,version from public.qrandurid_progress'):
+            expected = self.connection.execute('select public.qrandurid_initial_progress()').fetchone()[0]
+            expected.update(username=before[user]['username'],musicMuted=before[user]['musicMuted'])
+            self.assertEqual(progress,expected)
+            self.assertEqual(version,versions[user]+1)
+        self.assertEqual(accounts,self.connection.execute('select * from auth.users order by id').fetchall())
+        self.assertEqual(sessions,self.connection.execute('select * from auth.sessions order by id').fetchall())
+        self.assertEqual(codes,self.connection.execute('select * from public.qrandurid_qr_codes order by token_hash').fetchall())
+        backup = dict(self.connection.execute("select user_id,progress from qrandurid_admin.progress_backups where operation_id='20261129_launch'"))
+        self.assertEqual(backup,before)
+        with self.assertRaisesRegex(self.psycopg.Error,'QR_ALREADY_USED'):
+            self.rpc(self.two)
+
+    def test_launch_reset_blocks_stale_clients_and_repairs_disabled_guard(self):
+        before = self.prepare_launch_reset()
+        old_version = self.connection.execute('select version from public.qrandurid_progress where user_id=%s',(self.one,)).fetchone()[0]
+        self.connection.execute('alter table public.qrandurid_progress disable trigger qrandurid_guard_progress')
+        self.assertEqual(self.launch_reset(),(2,False))
+        with self.psycopg.connect(DSN) as conn:
+            conn.execute('set local role authenticated')
+            conn.execute("select set_config('request.jwt.claim.sub',%s,true)",(str(self.one),))
+            stale = conn.execute('update public.qrandurid_progress set progress=%s::jsonb,version=%s where user_id=%s and version=%s',
+                                 (json.dumps(before[self.one]),old_version+1,self.one,old_version))
+            self.assertEqual(stale.rowcount,0)
+            # Even a legacy client that sends its old full save with the new version
+            # cannot restore points, opened/visited places, or earned collectibles.
+            conn.execute('update public.qrandurid_progress set progress=%s::jsonb where user_id=%s',
+                         (json.dumps(before[self.one]),self.one))
+        progress = self.connection.execute('select progress from public.qrandurid_progress where user_id=%s',(self.one,)).fetchone()[0]
+        self.assertEqual(progress['totalXp'],0)
+        self.assertEqual(progress['scanned'],[])
+        self.assertEqual(progress['claimed'],[])
+        self.assertEqual(progress['skins'],['s1','s5'])
+        self.assertEqual(progress['songs'],['m1'])
+        self.assertEqual(progress['frames'],['f1','f2'])
+
+    def test_launch_reset_rerun_keeps_new_legitimate_progress_and_original_backup(self):
+        self.prepare_launch_reset()
+        self.assertEqual(self.launch_reset(),(2,False))
+        backup = self.connection.execute('select * from qrandurid_admin.progress_backups order by user_id').fetchall()
+        new_token = 'b'*64
+        self.connection.execute('insert into public.qrandurid_qr_codes(token_hash,batch,label) values (%s,%s,%s)',
+                                (hashlib.sha256(new_token.encode()).hexdigest(),'test','02'))
+        receipt = self.rpc(self.one,new_token)
+        self.claim(self.one,receipt['places'][0])
+        progress = self.connection.execute('select progress,version from public.qrandurid_progress where user_id=%s',(self.one,)).fetchone()
+        self.assertGreater(progress[0]['totalXp'],0)
+        self.assertEqual(self.launch_reset(),(2,True))
+        self.assertEqual(progress,self.connection.execute('select progress,version from public.qrandurid_progress where user_id=%s',(self.one,)).fetchone())
+        self.assertEqual(backup,self.connection.execute('select * from qrandurid_admin.progress_backups order by user_id').fetchall())
+
+    def test_launch_backup_is_private_and_account_deletion_cascades_to_backup(self):
+        self.prepare_launch_reset()
+        self.launch_reset()
+        for role in ('anon','authenticated'):
+            with self.psycopg.connect(DSN) as conn:
+                conn.execute('set local role '+role)
+                with self.assertRaises(self.psycopg.errors.InsufficientPrivilege):
+                    conn.execute('select * from qrandurid_admin.progress_backups')
+        with self.psycopg.connect(DSN) as conn:
+            conn.execute('set local role authenticated')
+            conn.execute("select set_config('request.jwt.claim.sub',%s,true)",(str(self.one),))
+            conn.execute('select public.qrandurid_delete_account()')
+        self.assertEqual(self.connection.execute('select count(*) from qrandurid_admin.progress_backups where user_id=%s',(self.one,)).fetchone()[0],0)
+        self.assertEqual(self.connection.execute('select count(*) from qrandurid_admin.progress_backups where user_id=%s',(self.two,)).fetchone()[0],1)
+        self.assertEqual(self.connection.execute("select players_reset from qrandurid_admin.operations where operation_id='20261129_launch'").fetchone()[0],2)
+
+    def test_launch_reset_refuses_missing_production_migration_without_side_effects(self):
+        from psycopg.conninfo import make_conninfo
+        name = 'qrandurid_test_no_production_'+uuid.uuid4().hex
+        admin_dsn = make_conninfo(DSN,dbname='postgres')
+        missing_dsn = make_conninfo(DSN,dbname=name)
+        with self.psycopg.connect(admin_dsn,autocommit=True) as admin:
+            admin.execute('create database '+name)
+            try:
+                with self.psycopg.connect(missing_dsn,autocommit=True) as conn:
+                    with self.assertRaisesRegex(self.psycopg.Error,'APPLY_PRODUCTION_MIGRATION_FIRST'):
+                        conn.execute(self.reset_sql)
+                    conn.execute('rollback')
+                    self.assertIsNone(conn.execute("select to_regnamespace('qrandurid_admin')").fetchone()[0])
+            finally:
+                admin.execute('drop database '+name)

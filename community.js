@@ -121,12 +121,14 @@ window.Community = {
       const { data, error } = await accounts.client.rpc('qrandurid_redeem_qr', { token });
       if (error) throw error;
       if (generation !== accounts.generation) return;
-      if (!data || !Array.isArray(data.places) || data.places.length !== 5 || new Set(data.places).size !== 5 || data.places.some(id => !Object.hasOwn(places, id))) throw new Error('QR_INVALID_RESPONSE');
+      if (!data || !Array.isArray(data.places) || data.places.length !== 5 || new Set(data.places).size !== 5 || data.places.some(id => !Object.hasOwn(places, id)) || !data.progress || typeof data.progress !== 'object' || Array.isArray(data.progress) || !Array.isArray(data.progress.scanned)) throw new Error('QR_INVALID_RESPONSE');
+      // The receipt may list places from before a server reset. Only the current
+      // server progress grants ownership; replaying a spent voucher grants nothing.
       const merged = mergeProgress(data.progress, state, true);
       accounts.apply(merged);
       accounts.changed();
       this.clearVoucher();
-      openSheet(`<div class="cosmeticDetail"><span class="tag rare">${data.replayed ? 'KOOD ON JUBA SINU KONTOL KASUTATUD' : '5 JUHUSLIKKU KOHTA'}</span><h2>${data.replayed ? 'Sinu koodi kohad' : 'Sinu järgmised peatused'}</h2><ul class="qrPlaces">${data.places.map(id => `<li>${esc(places[id].name)}</li>`).join('')}</ul><p>${data.replayed ? 'Taastasime algse tulemuse. Uut preemiat ei lisatud.' : 'Kohad on sinu kontol salvestatud. See kood on nüüd kasutatud.'}</p></div>`);
+      openSheet(`<div class="cosmeticDetail"><span class="tag rare">${data.replayed ? 'KOOD ON JUBA SINU KONTOL KASUTATUD' : '5 JUHUSLIKKU KOHTA'}</span><h2>${data.replayed ? 'Koodi varasem tulemus' : 'Sinu järgmised peatused'}</h2><ul class="qrPlaces">${data.places.map(id => `<li>${esc(places[id].name)}</li>`).join('')}</ul><p>${data.replayed ? 'Kood on juba kasutatud. Uusi kohti ega preemiat ei lisatud.' : 'Kohad on sinu kontol salvestatud. See kood on nüüd kasutatud.'}</p></div>`);
       this.refresh();
     } catch (error) {
       if (generation !== accounts.generation) return;

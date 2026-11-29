@@ -138,7 +138,7 @@ class CommunityTests(unittest.TestCase):
         page.locator('#redeemQrBtn').click()
         page.wait_for_function('Community.pending===null && !Community.busy')
         self.assertEqual(self.grants, 1)
-        self.assertIn('Taastasime algse tulemuse', page.locator('#sheetContent').inner_text())
+        self.assertIn('Uusi kohti ega preemiat ei lisatud', page.locator('#sheetContent').inner_text())
         context, second = self.device()
         context.route('https://project.test/rest/v1/rpc/**', self.rpc)
         self.login(second, 'two@example.test', 'test-password-456')
@@ -148,6 +148,44 @@ class CommunityTests(unittest.TestCase):
         self.assertIn('juba kasutatud', second.locator('#qrMessage').inner_text())
         self.assertFalse(second.evaluate('(id)=>state.scanned.includes(id)', self.awards[0]))
         self.assertEqual(self.grants, 1)
+
+    def test_spent_voucher_replay_after_server_reset_does_not_restore_old_progress(self):
+        page = self.page
+        self.login(page)
+        page.evaluate('(token)=>Community.offer(token)', self.token)
+        page.locator('#redeemQrBtn').click()
+        page.wait_for_function('Community.pending===null && !Community.busy')
+        page.wait_for_function('!Accounts.syncing && !Accounts.read(Accounts.storageKey()+":pending")')
+        user_id = self.provider.users['one@example.test'][0]
+        old = self.provider.rows[user_id]['progress']
+        old.update(totalXp=999, claimed=self.awards[:1],
+                   skins=old['skins']+['s31'], frames=old['frames']+['f24'],
+                   equippedSkin='s31', equippedFrame='f24', username='Päris mängija', musicMuted=True)
+        self.provider.rows[user_id]['version'] += 1
+        page.evaluate('Accounts.sync()')
+        self.assertEqual(page.evaluate('state.totalXp'), 999)
+        self.assertTrue(page.evaluate("state.skins.includes('s31')"))
+        # Simulate the owner's launch reset while this browser retains an old cache.
+        reset = page.evaluate('normalizeProgress(defaults)')
+        reset.update(username='Päris mängija', musicMuted=True)
+        self.provider.rows[user_id]['progress'] = reset
+        self.provider.rows[user_id]['version'] += 1
+        page.evaluate('(token)=>Community.offer(token)', self.token)
+        page.locator('#redeemQrBtn').click()
+        page.wait_for_function('Community.pending===null && !Community.busy')
+        self.assertEqual(page.locator('.qrPlaces li').count(), 5)  # Historical receipt only.
+        self.assertIn('Koodi varasem tulemus', page.locator('#sheetContent').inner_text())
+        self.assertIn('Uusi kohti ega preemiat ei lisatud', page.locator('#sheetContent').inner_text())
+        self.assertEqual(page.evaluate('[state.totalXp,state.scanned.length,state.claimed.length]'), [0, 0, 0])
+        self.assertFalse(page.evaluate("state.skins.includes('s31')||state.frames.includes('f24')"))
+        self.assertEqual(page.evaluate('[state.username,state.musicMuted]'), ['Päris mängija', True])
+        self.assertEqual(self.grants, 1)
+        self.assertEqual(self.spent_by, user_id)
+        page.wait_for_function('!Accounts.syncing && !Accounts.read(Accounts.storageKey()+":pending")')
+        page.reload(wait_until='networkidle')
+        page.wait_for_function('!!Accounts.user && !Accounts.initializing && !Accounts.loading')
+        self.assertEqual(page.evaluate('[state.totalXp,state.scanned.length,state.claimed.length]'), [0, 0, 0])
+        self.assertEqual(self.provider.rows[user_id]['progress']['scanned'], [])
 
     def test_scanner_rejects_foreign_old_or_malformed_codes(self):
         url = 'https://qrandurid.github.io/qrandurid/#redeem=' + self.token
